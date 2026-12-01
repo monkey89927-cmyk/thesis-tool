@@ -512,19 +512,12 @@ function takeCover(all, remove){
   if (remove) all.splice(0, end + 1);
   return blocks;
 }
-function coverStyle(t, i){
-  if (/^碩士論文$/.test(t)) return { pt: 28, bold: true, after: 160 };
-  if (/^master thesis$/i.test(t)) return { pt: 20, bold: true, after: 900 };
-  if (/^(EMBA Program|Executive Master)/i.test(t)) return { pt: 14, bold: false, after: 160 };
-  if (/^研究生/.test(t)) return { pt: 16, bold: false, after: 160 };
-  if (/^graduate student/i.test(t)) return { pt: 14, bold: false, after: 420 };
-  if (/^指導教授/.test(t)) return { pt: 16, bold: false, after: 160 };
-  if (/^advisor/i.test(t)) return { pt: 14, bold: false, after: 1000 };
-  if (/^中華民國/.test(t)) return { pt: 16, bold: false, after: 160 };
-  if (RE_ENDATE.test(t)) return { pt: 14, bold: false, after: 0 };
-  if (i === 0) return { pt: 22, bold: true, after: 160 };
-  if (/[\u4e00-\u9fff]/.test(t)) return { pt: 20, bold: true, after: 160 };
-  return { pt: 16, bold: true, after: 1400 };
+function coverGroup(t, i){
+  if (/^(碩士論文|master thesis)$/i.test(t) || /^(EMBA Program|Executive Master)/i.test(t) || i === 0) return 0;
+  if (/^研究生|^graduate student/i.test(t)) return 2;
+  if (/^指導教授|^advisor/i.test(t)) return 3;
+  if (/^中華民國/.test(t) || RE_ENDATE.test(t)) return 4;
+  return 1;
 }
 
 /* ---------- punctuation and figure references ---------- */
@@ -813,31 +806,53 @@ function buildDoc(all, cfg, rep){
     var ph = function(t, d){ return t || d; };
     var roc = ph(cv.year, '○○'), mo = cv.month >= 1 && cv.month <= 12 ? String(cv.month) : '○';
     var enDate = (cv.month >= 1 && cv.month <= 12 && /^\d+$/.test(cv.year)) ? MONTHS[cv.month-1] + ', ' + (parseInt(cv.year, 10) + 1911) : '英文月 西元年';
-    var line = function(text, pt, bold, after){ return new D.Paragraph({ alignment: D.AlignmentType.CENTER, spacing: { line: 240, lineRule: D.LineRuleType.AUTO, before: 0, after: after },
-      children: [ new D.TextRun({ text: text, size: pt * 2, bold: !!bold }) ] }); };
-    var coverPage = cfg.coverBlocks ? function(){
-      var out = [];
-      cfg.coverBlocks.forEach(function(b, i){
+    var items = [];
+    if (cfg.coverBlocks){
+      cfg.coverBlocks.forEach(function(b){
         var t = plain(b.runs).replace(/\s+/g, ' ').trim().replace(/(Student|Advisor)\s*:\s*/i, '$1: ');
-        if (!t) return;
-        var c = coverStyle(t, out.length);
-        out.push(line(t, c.pt, c.bold, c.after));
+        if (t) items.push({ t: t, g: coverGroup(t, items.length) });
       });
+    } else {
+      items = [
+        { t: ph(cv.prog, '靜宜大學管理碩士在職專班'), g: 0 },
+        { t: '碩士論文', g: 0 },
+        { t: ph(cv.progEn, 'Executive Master Program of Business Administration, Providence University'), g: 0 },
+        { t: 'Master Thesis', g: 0 },
+        { t: ph(cv.titleZh, '（論文中文題目）'), g: 1 },
+        { t: ph(cv.titleEn, '（論文英文題目）'), g: 1 },
+        { t: '研究生：' + ph(cv.authZh, '○○○') + ' 撰', g: 2 },
+        { t: 'Graduate Student: ' + ph(cv.authEn, '○○○'), g: 2 },
+        { t: '指導教授：' + ph(cv.advZh, '○○○') + ' 博士', g: 3 },
+        { t: 'Advisor: ' + ph(cv.advEn, '○○○') + ', Ph.D.', g: 3 },
+        { t: '中華民國' + roc + '年' + mo + '月', g: 4 },
+        { t: enDate, g: 4, ul: enDate === '英文月 西元年' }
+      ];
+    }
+    // all cover lines share one size; shrink only when long titles would push it onto a second page
+    var capPt = (16838 - mt - mb) / 20, wPt = textW / 20, fs = 18;
+    var estLines = function(size){
+      var n = 0, prev = -1;
+      items.forEach(function(it){
+        if (prev >= 0 && it.g !== prev) n++;
+        prev = it.g;
+        var w = 0;
+        it.t.split('').forEach(function(ch){ w += (/[⺀-鿿＀-￯　-〿]/.test(ch) ? 1 : 0.55) * size; });
+        n += Math.max(1, Math.ceil(w / wPt));
+      });
+      return n;
+    };
+    while (fs > 11 && estLines(fs) * fs * 2 > capPt) fs--;
+    rep.coverSize = fs;
+    var cfont = { ascii: cfg.cjk, hAnsi: cfg.cjk, cs: cfg.cjk, eastAsia: cfg.cjk };
+    var ln = function(text, ul){
+      return new D.Paragraph({ alignment: D.AlignmentType.CENTER, spacing: { line: fs * 40, lineRule: D.LineRuleType.EXACT, before: 0, after: 0 },
+        children: text ? [ new D.TextRun({ text: text, size: fs * 2, font: cfont, underline: ul ? {} : undefined }) ] : [] });
+    };
+    var coverPage = function(){
+      var out = [], prev = -1;
+      items.forEach(function(it){ if (prev >= 0 && it.g !== prev) out.push(ln('')); prev = it.g; out.push(ln(it.t, it.ul)); });
       return out;
-    } : function(){ return [
-      line(ph(cv.prog, '靜宜大學管理碩士在職專班'), 22, true, 160),
-      line('碩士論文', 28, true, 160),
-      line(ph(cv.progEn, 'Executive Master Program of Business Administration, Providence University'), 14, false, 160),
-      line('Master Thesis', 20, true, 900),
-      line(ph(cv.titleZh, '（論文中文題目）'), 20, true, 160),
-      line(ph(cv.titleEn, '（論文英文題目）'), 16, true, 1400),
-      line('研究生：' + ph(cv.authZh, '○○○') + ' 撰', 16, false, 160),
-      line('Graduate Student: ' + ph(cv.authEn, '○○○'), 14, false, 420),
-      line('指導教授：' + ph(cv.advZh, '○○○') + ' 博士', 16, false, 160),
-      line('Advisor: ' + ph(cv.advEn, '○○○') + ', Ph.D.', 14, false, 1000),
-      line('中華民國' + roc + '年' + mo + '月', 16, false, 160),
-      line(enDate, 14, false, 0)
-    ]; };
+    };
     var brk = function(){ return new D.Paragraph({ children: [ new D.PageBreak() ] }); };
     sections.push({ properties: { page: pageBase(null) }, children: coverPage().concat([ brk(), brk() ], coverPage()) });
   }
@@ -951,7 +966,8 @@ async function run(){
         addI('引用檢查只比對第一作者和年份，多位作者或特殊寫法可能誤判，請當成提示使用。');
       }
     }
-    if (rep.coverFound) addI('已把檔案開頭的封面排成規定格式，並加入空白頁與標題頁。封面不加頁碼。');
+    if (cfg.cover && rep.coverSize && rep.coverSize < 18) addI('封面的標題較長，為了維持一頁，封面字級從 18 縮小到 ' + rep.coverSize + ' 號。', true);
+    if (rep.coverFound) addI('已把檔案開頭的封面排成規定格式（置中、18 號、行高 36pt），並加入空白頁與標題頁。封面不加頁碼。');
     if (rep.coverHint) addI('檔案開頭有封面，但沒有勾選「封面與標題頁」，所以封面被當成一般內文。請勾選後重新整理。', true);
     if (cfg.cover && !rep.coverFound) addI('檔案開頭沒有找到封面，改用上面欄位產生封面。欄位沒填的地方會顯示範本的 ○○○。', true);
     if (cfg.fixPunct && rep.punct) addI('已把 ' + rep.punct + ' 處中文後面的半形標點轉成全形。');
