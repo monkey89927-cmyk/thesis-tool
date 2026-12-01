@@ -1,0 +1,1075 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>論文整理工具</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=Noto+Serif+TC:wght@700&display=swap" rel="stylesheet">
+<style>
+/* Layout: one column of three step cards (files, format, run), report appears under them. */
+:root{
+  --bg:#f3f6f6; --surface:#ffffff; --ink:#14262b; --muted:#566a71; --line:#d3dde0;
+  --accent:#0e5a69; --accent-ink:#ffffff; --soft:#e6f0f2; --warn:#9a4210; --ok:#1d7447;
+  --serif:"Noto Serif TC","Songti TC","PMingLiU",serif;
+  --sans:"Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#0f191c; --surface:#16252a; --ink:#e4eef0; --muted:#9bb0b6; --line:#2a3d43;
+    --accent:#59b4c6; --accent-ink:#06222a; --soft:#1b3036; --warn:#f0a070; --ok:#6fd0a0;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#0f191c; --surface:#16252a; --ink:#e4eef0; --muted:#9bb0b6; --line:#2a3d43;
+  --accent:#59b4c6; --accent-ink:#06222a; --soft:#1b3036; --warn:#f0a070; --ok:#6fd0a0;
+  color-scheme: dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font-family:var(--sans);line-height:1.6;font-size:16px}
+main{max-width:760px;margin:0 auto;padding:24px 16px 56px;display:flex;flex-direction:column;gap:16px}
+h1{font-family:var(--serif);font-size:30px;line-height:1.25;margin:0 0 8px;text-wrap:balance}
+h2{font-size:18px;margin:0 0 12px;display:flex;align-items:center;gap:10px;text-wrap:balance}
+h3{font-size:15px;margin:0 0 8px}
+.lede{margin:0;color:var(--muted);max-width:65ch}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:16px}
+.n{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--accent);color:var(--accent-ink);font-size:14px;font-weight:700;flex:none}
+.drop{display:flex;flex-direction:column;gap:2px;align-items:center;text-align:center;padding:22px 12px;border:2px dashed var(--line);border-radius:10px;cursor:pointer;background:var(--soft)}
+.drop span{color:var(--muted);font-size:14px}
+.drop.over,.drop:hover,.drop:focus-within{border-color:var(--accent)}
+.hint{margin:10px 0 0;color:var(--muted);font-size:14px}
+.files{list-style:none;margin:12px 0 0;padding:0;display:flex;flex-direction:column;gap:8px}
+.files li{display:flex;flex-wrap:wrap;align-items:center;gap:8px;border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+.files .nm{flex:1 1 180px;min-width:0;overflow-wrap:anywhere;font-weight:500}
+.files .sz{color:var(--muted);font-size:13px}
+.files .ctl{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+button,select,input{font:inherit;color:inherit}
+button{border:1px solid var(--line);background:var(--surface);border-radius:8px;padding:6px 10px;cursor:pointer;min-height:36px}
+button:hover{border-color:var(--accent)}
+button.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:700;padding:10px 18px;min-height:44px}
+button:disabled{opacity:.5;cursor:not-allowed}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+select,input[type=text],input[type=number]{border:1px solid var(--line);border-radius:8px;padding:6px 8px;background:var(--surface);min-height:36px;width:100%}
+.row{display:flex;flex-direction:column;gap:4px;margin-bottom:12px}
+label{font-size:14px;color:var(--muted)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:12px}
+.grid>div{display:flex;flex-direction:column;gap:4px;min-width:0}
+.checks{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:8px 16px}
+.checks label{display:flex;gap:8px;align-items:flex-start;color:var(--ink);font-size:15px}
+.checks input{margin-top:5px;flex:none}
+.actions{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
+#status{color:var(--muted);font-size:14px}
+#status.err{color:var(--warn)}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px;margin:0 0 14px}
+.stat{background:var(--soft);border-radius:8px;padding:8px 10px}
+.stat b{display:block;font-size:22px;font-variant-numeric:tabular-nums}
+.stat span{font-size:13px;color:var(--muted)}
+.note{border-left:4px solid var(--accent);background:var(--soft);padding:10px 12px;border-radius:0 8px 8px 0;margin:12px 0;font-size:15px}
+.issues{margin:0 0 12px;padding-left:20px}
+.issues li{margin-bottom:4px;overflow-wrap:anywhere}
+.issues .w{color:var(--warn)}
+.outline{margin:0;padding:0;list-style:none;font-size:14px;max-height:280px;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+.outline li{padding:1px 0;overflow-wrap:anywhere}
+.l2{padding-left:16px}.l3{padding-left:32px}.l4{padding-left:48px}
+.hidden{display:none}
+dialog.guide{border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--ink);padding:0;width:min(560px,calc(100% - 32px));max-height:calc(100% - 32px);overflow:auto}
+dialog.guide::backdrop{background:rgba(10,20,24,.55)}
+.guide-in{padding:18px 18px 16px;display:flex;flex-direction:column;gap:14px}
+.guide h2{margin:0;font-size:20px;font-family:var(--serif)}
+.rules{border:2px solid var(--warn);border-radius:10px;padding:12px 14px;background:var(--soft)}
+.rules h3{color:var(--warn);margin:0 0 6px}
+.rules ol,.steps ol{margin:0;padding-left:22px}
+.rules li,.steps li{margin-bottom:6px}
+.steps h3{margin:0 0 6px}
+.head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+textarea{width:100%;border:1px solid var(--line);border-radius:8px;padding:8px;background:var(--surface);font:inherit;color:inherit;resize:vertical}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+.chips button{border-radius:999px;min-height:32px;padding:3px 12px;font-size:14px;background:var(--soft)}
+.links{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:8px}
+.links a{display:block;border:1px solid var(--line);border-radius:8px;padding:8px 10px;text-decoration:none;color:var(--ink);background:var(--surface)}
+.links a:hover{border-color:var(--accent)}
+.links a small{display:block;color:var(--muted);font-size:12px}
+@media (prefers-reduced-motion: reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="head"><h1>論文整理工具</h1><button type="button" id="openGuide">操作說明</button></div>
+    <p class="lede">上傳各章節的 Word 檔，依你的設定合併、套用論文格式、建立目錄與圖表目錄，並整理參考文獻。檔案只在你的瀏覽器內處理，不會傳到伺服器。</p>
+  </header>
+
+  <section class="card" aria-labelledby="s1">
+    <h2 id="s1"><span class="n">1</span>加入檔案</h2>
+    <label class="drop" id="drop" for="fileInput"><strong>選擇或拖曳 .docx 檔案</strong><span>可一次加入多份，依清單順序合併</span></label>
+    <input type="file" id="fileInput" accept=".docx" multiple hidden>
+    <p class="hint">Canva 文件請先下載成 Word (.docx) 再上傳。PDF 和舊版 .doc 無法處理。</p>
+    <ul id="fileList" class="files"></ul>
+  </section>
+
+  <section class="card" aria-labelledby="s2">
+    <h2 id="s2"><span class="n">2</span>格式設定</h2>
+    <div class="row">
+      <label for="preset">版面格式（學校範本）</label>
+      <select id="preset">
+        <option value="emba">靜宜大學管理碩士在職專班（2015 年版格式）</option>
+        <option value="tw">台灣常見論文格式（標楷體、1.5 倍行距）</option>
+      </select>
+      <p class="hint" id="presetNote"></p>
+    </div>
+    <div class="grid">
+      <div><label for="cjk">中文字型</label><input type="text" id="cjk" list="fontsCjk"></div>
+      <div><label for="latin">英數字型</label><input type="text" id="latin" list="fontsLatin"></div>
+      <div><label for="size">內文字級 (pt)</label><input type="number" id="size" min="9" max="16" step="0.5"></div>
+      <div><label for="lineType">行距方式</label><select id="lineType"><option value="multiple">倍數</option><option value="exact">固定行高 (pt)</option></select></div>
+      <div><label for="line">行距數值</label><input type="number" id="line" min="1" max="60" step="0.25"></div>
+      <div><label for="gap">段落前距（列）</label><input type="number" id="gap" min="0" max="2" step="0.25"></div>
+      <div><label for="mT">上邊界 (cm)</label><input type="number" id="mT" min="1" max="8" step="0.01"></div>
+      <div><label for="mB">下邊界 (cm)</label><input type="number" id="mB" min="1" max="8" step="0.01"></div>
+      <div><label for="mL">左邊界 (cm)</label><input type="number" id="mL" min="1" max="8" step="0.01"></div>
+      <div><label for="mR">右邊界 (cm)</label><input type="number" id="mR" min="1" max="8" step="0.01"></div>
+    </div>
+    <datalist id="fontsCjk"><option value="標楷體"></option><option value="新細明體"></option><option value="微軟正黑體"></option><option value="細明體"></option></datalist>
+    <datalist id="fontsLatin"><option value="Times New Roman"></option><option value="Arial"></option><option value="Calibri"></option></datalist>
+    <div class="checks">
+      <label><input type="checkbox" id="detect" checked>依文字判斷標題（第一章、第一節、一、（一）、1.1）</label>
+      <label><input type="checkbox" id="pb" checked>每章從新的一頁開始</label>
+      <label><input type="checkbox" id="indent" checked>內文首行縮排兩字</label>
+      <label><input type="checkbox" id="pn" checked>頁碼置中</label>
+      <label><input type="checkbox" id="fixPunct" checked>中文後面的半形標點轉成全形（，；：！？。（））</label>
+      <label><input type="checkbox" id="toc" checked>產生目錄</label>
+      <label><input type="checkbox" id="tocAfter" checked>目錄放在摘要之後</label>
+      <label><input type="checkbox" id="lof" checked>產生圖目錄與表目錄</label>
+    </div>
+    <h3 style="margin-top:16px">引用格式與參考文獻</h3>
+    <div class="row">
+      <label for="apaVer">引用格式</label>
+      <select id="apaVer">
+        <option value="apa6">APA 第 6 版（舊版）</option>
+        <option value="apa7">APA 第 7 版</option>
+        <option value="none">不套用（參考文獻保留原本順序）</option>
+      </select>
+      <p class="hint" id="apaNote"></p>
+    </div>
+    <div class="checks" style="margin-bottom:12px"><label><input type="checkbox" id="refs" checked>合併各檔的參考文獻、排序，並檢查內文引用</label></div>
+    <h3 style="margin-top:16px">封面與標題頁（選填）</h3>
+    <div class="checks" style="margin-bottom:12px"><label><input type="checkbox" id="cover">在最前面加入封面、空白頁、標題頁</label></div>
+    <div class="grid">
+      <div><label for="cvProg">校系專班</label><input type="text" id="cvProg" value="靜宜大學管理碩士在職專班"></div>
+      <div><label for="cvProgEn">英文專班名稱</label><input type="text" id="cvProgEn" value="Executive Master Program of Business Administration, Providence University"></div>
+      <div><label for="cvTitleZh">論文中文題目</label><input type="text" id="cvTitleZh"></div>
+      <div><label for="cvTitleEn">論文英文題目</label><input type="text" id="cvTitleEn"></div>
+      <div><label for="cvAuthZh">研究生（中文）</label><input type="text" id="cvAuthZh"></div>
+      <div><label for="cvAuthEn">研究生（英文）</label><input type="text" id="cvAuthEn"></div>
+      <div><label for="cvAdvZh">指導教授（中文）</label><input type="text" id="cvAdvZh"></div>
+      <div><label for="cvAdvEn">指導教授（英文）</label><input type="text" id="cvAdvEn"></div>
+      <div><label for="cvYear">民國年</label><input type="number" id="cvYear" min="100" max="200"></div>
+      <div><label for="cvMonth">月</label><input type="number" id="cvMonth" min="1" max="12"></div>
+    </div>
+  </section>
+
+  <section class="card" aria-labelledby="s3">
+    <h2 id="s3"><span class="n">3</span>文獻搜尋與文獻庫</h2>
+    <p class="hint" style="margin:0 0 10px">這個頁面不能直接連到文獻資料庫。這裡幫你想關鍵字、一鍵開啟各資料庫的搜尋，並把找到的文獻存進文獻庫，整理時會自動併入參考文獻。</p>
+    <div class="row">
+      <label for="kw">研究主題或關鍵字</label>
+      <input type="text" id="kw" placeholder="例如：中小企業 數位轉型 組織變革">
+    </div>
+    <div class="actions" style="margin-bottom:12px">
+      <button type="button" id="kwAI" class="hidden">讓 Claude 建議關鍵字</button>
+      <span id="kwStatus" class="hint" role="status" style="margin:0"></span>
+    </div>
+    <div id="kwChips" class="chips"></div>
+    <div id="kwLinks" class="links"></div>
+    <h3 style="margin-top:16px">文獻庫</h3>
+    <div class="row">
+      <label for="poolIn">貼上參考文獻，一行一筆（建議先寫成 APA 格式）</label>
+      <textarea id="poolIn" rows="4" placeholder="王小明（2020）。題目。期刊名，12（3），1-20。"></textarea>
+    </div>
+    <div class="actions"><button type="button" id="poolAdd">加入文獻庫</button><button type="button" id="poolCopy">複製文獻庫</button><span id="poolCount" class="hint" style="margin:0"></span></div>
+    <ul id="poolList" class="files"></ul>
+  </section>
+
+  <section class="card" aria-labelledby="s4x">
+    <h2 id="s4x"><span class="n">4</span>整理並下載</h2>
+    <div class="actions">
+      <button class="primary" id="run" disabled>整理文件</button>
+      <span id="status" role="status">請先加入至少一個 .docx 檔案。</span>
+    </div>
+  </section>
+
+  <section class="card hidden" id="report" aria-labelledby="s5">
+    <h2 id="s5">整理結果</h2>
+    <div class="stats" id="stats"></div>
+    <div class="actions"><button class="primary" id="dl">下載整理後的 .docx</button><span id="dlStatus" role="status" class="hint"></span></div>
+    <div class="note">用 Word 開啟後，如果跳出「是否更新欄位」請按「是」，目錄、圖目錄和表目錄的頁碼才會出現。圖表編號維持你原本寫的（例如「表 1-2」），內文引用不會被改動。</div>
+    <h3>需要你確認的項目</h3>
+    <ul class="issues" id="issues"></ul>
+    <h3>標題結構預覽</h3>
+    <ul class="outline" id="outline"></ul>
+    <h3 style="margin-top:16px">整理後的參考文獻</h3>
+    <textarea id="refOut" rows="5" readonly aria-label="整理後的參考文獻"></textarea>
+    <div class="actions" style="margin-top:8px"><button type="button" id="copyRefs">複製參考文獻</button><span id="copyStatus" class="hint" role="status" style="margin:0"></span></div>
+  </section>
+</main>
+
+<dialog class="guide" id="guide" aria-labelledby="guideTitle">
+  <div class="guide-in">
+    <h2 id="guideTitle">操作說明</h2>
+    <div class="rules">
+      <h3>先看：修改後論文下載規則</h3>
+      <ol>
+        <li>整理好的 .docx 要用<strong>電腦</strong>或<strong>手機瀏覽器</strong>（Chrome、Safari）開啟本頁才能下載。</li>
+        <li><strong>Claude 手機 App 內無法儲存檔案</strong>，按下載會失敗。</li>
+        <li>下載的檔名是「論文整理結果.docx」，儲存時可以改名。</li>
+        <li>用 Word 開啟後，如果問要不要更新欄位，請按「是」，目錄和圖表目錄的頁碼才會出現。</li>
+      </ol>
+    </div>
+    <div class="steps">
+      <h3>操作步驟</h3>
+      <ol>
+        <li><strong>加入檔案</strong>：上傳各章節的 .docx，用 ↑ ↓ 調整合併順序。Canva 文件先下載成 Word 再上傳。</li>
+        <li><strong>格式設定</strong>：選版面格式（學校範本）和引用格式（APA 第 6 版或第 7 版）。需要封面就勾選並填寫欄位。</li>
+        <li><strong>文獻搜尋</strong>（選填）：輸入主題找關鍵字，開啟資料庫搜尋，把找到的文獻貼進文獻庫。</li>
+        <li><strong>整理文件</strong>：按下按鈕後，先看「需要你確認的項目」，例如找不到的引用、缺少的圖表、半形標點。</li>
+        <li><strong>下載並檢查</strong>：在 Word 更新欄位後，檢查目錄、頁碼、章節換頁和參考文獻。</li>
+      </ol>
+      <p class="hint">所有檔案只在你的瀏覽器內處理，不會傳到伺服器。這個工具不能取代學校的格式審查，交件前請再對照一次規定。</p>
+    </div>
+    <div class="actions"><button type="button" class="primary" id="guideOk">我知道了</button></div>
+  </div>
+</dialog>
+<script src="https://cdn.jsdelivr.net/npm/mammoth@1.8.0/mammoth.browser.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/docx@8.5.0/build/index.umd.js"></script>
+<script>
+(function(){
+'use strict';
+var $ = function(s){ return document.querySelector(s); };
+function el(tag, props, text){
+  var e = document.createElement(tag);
+  if (props) for (var k in props){ if (k === 'class') e.className = props[k]; else e.setAttribute(k, props[k]); }
+  if (text != null) e.textContent = text;
+  return e;
+}
+
+var PRESETS = {
+  emba: { cjk:'標楷體', latin:'Times New Roman', size:13, lineType:'exact', line:24, gap:0.5, mT:4, mB:3, mL:3, mR:2.5,
+          h:[24,20,16,13,13,13], h1After:480, pnSize:13, pnDist:1.5,
+          note:'依 2015 年 4 月版格式：邊界上 4、下 3、左 3、右 2.5 公分，固定行高 24pt，段落前距 0.5 列，章 24 號、節 20 號、壹、16 號、一、與（一）13 號，頁碼 Times New Roman 13 號置中、距下緣 1.5 公分。說明文件沒有寫內文字級，先用 13 號，請對照確認。表在上、圖在下請自己排好，工具不會移動。' },
+  tw:   { cjk:'標楷體', latin:'Times New Roman', size:12, lineType:'multiple', line:1.5, gap:0, mT:2.54, mB:2.54, mL:3.17, mR:3.17,
+          h:[18,16,14,12,12,12], h1After:240, pnSize:12, pnDist:1.25, note:'' }
+};
+var state = { files:[], seq:0, blob:null, pool:[] };
+var FN = { seq: 0, store: {} };
+var curFn = {};
+
+function applyPreset(k){
+  var p = PRESETS[k];
+  ['cjk','latin','size','lineType','line','gap','mT','mB','mL','mR'].forEach(function(id){ $('#'+id).value = p[id]; });
+  $('#presetNote').textContent = p.note || '';
+}
+applyPreset('emba');
+var APA_NOTES = {
+  apa6: '依第 6 版檢查：DOI 寫成 doi:10.xxxx，網址前加 Retrieved from。工具只排序和提示，不會改寫你的文獻條目。',
+  apa7: '依第 7 版檢查：DOI 寫成 https://doi.org/10.xxxx，網址前不加 Retrieved from。工具只排序和提示，不會改寫你的文獻條目。',
+  none: '不排序、不做格式提示，只合併重複的條目。'
+};
+function applyApa(){ $('#apaNote').textContent = APA_NOTES[$('#apaVer').value] || ''; }
+$('#apaVer').addEventListener('change', applyApa);
+applyApa();
+$('#preset').addEventListener('change', function(e){ applyPreset(e.target.value); });
+
+/* ---------- file list ---------- */
+function fmtSize(n){ return n > 1048576 ? (n/1048576).toFixed(1)+' MB' : Math.max(1,Math.round(n/1024))+' KB'; }
+function renderFiles(){
+  var ul = $('#fileList'); ul.textContent = '';
+  state.files.forEach(function(f, i){
+    var li = el('li');
+    li.appendChild(el('span', {class:'nm'}, (i+1)+'. '+f.name));
+    li.appendChild(el('span', {class:'sz'}, fmtSize(f.size)));
+    var ctl = el('div', {class:'ctl'});
+    var sel = el('select', {id:'shift'+f.id, 'aria-label':'標題層級調整：'+f.name});
+    [['0','標題層級不變'],['1','標題降一級'],['-1','標題升一級']].forEach(function(o){
+      var op = el('option', {value:o[0]}, o[1]); if (String(f.shift) === o[0]) op.selected = true; sel.appendChild(op);
+    });
+    sel.addEventListener('change', function(){ f.shift = parseInt(sel.value,10); });
+    ctl.appendChild(sel);
+    var up = el('button', {type:'button','aria-label':'上移 '+f.name}, '↑');
+    var dn = el('button', {type:'button','aria-label':'下移 '+f.name}, '↓');
+    var rm = el('button', {type:'button','aria-label':'移除 '+f.name}, '移除');
+    up.disabled = i === 0; dn.disabled = i === state.files.length-1;
+    up.addEventListener('click', function(){ move(i,-1); });
+    dn.addEventListener('click', function(){ move(i,1); });
+    rm.addEventListener('click', function(){ state.files.splice(i,1); renderFiles(); });
+    ctl.appendChild(up); ctl.appendChild(dn); ctl.appendChild(rm);
+    li.appendChild(ctl); ul.appendChild(li);
+  });
+  $('#run').disabled = state.files.length === 0;
+  setStatus(state.files.length ? '已加入 '+state.files.length+' 個檔案，可以開始整理。' : '請先加入至少一個 .docx 檔案。');
+}
+function move(i, d){ var j = i+d; if (j<0||j>=state.files.length) return; var t = state.files[i]; state.files[i] = state.files[j]; state.files[j] = t; renderFiles(); }
+function setStatus(msg, err){ var s = $('#status'); s.textContent = msg; s.className = err ? 'err' : ''; }
+
+async function addFiles(list){
+  var bad = 0;
+  for (var k = 0; k < list.length; k++){
+    var f = list[k];
+    if (!/\.docx$/i.test(f.name)){ bad++; continue; }
+    var buf = await f.arrayBuffer();
+    state.files.push({ id: ++state.seq, name: f.name, size: f.size, buf: buf, shift: 0 });
+  }
+  renderFiles();
+  if (bad) setStatus('有 '+bad+' 個檔案不是 .docx，已略過。', true);
+}
+$('#fileInput').addEventListener('change', function(e){ addFiles(e.target.files).then(function(){ e.target.value=''; }); });
+var drop = $('#drop');
+['dragenter','dragover'].forEach(function(t){ drop.addEventListener(t, function(e){ e.preventDefault(); drop.classList.add('over'); }); });
+['dragleave','drop'].forEach(function(t){ drop.addEventListener(t, function(e){ e.preventDefault(); drop.classList.remove('over'); }); });
+drop.addEventListener('drop', function(e){ if (e.dataTransfer && e.dataTransfer.files) addFiles(e.dataTransfer.files); });
+
+/* ---------- docx -> block model ---------- */
+function fmtFor(n, fmt){
+  var f = Object.assign({}, fmt), t = n.tagName;
+  if (t==='STRONG'||t==='B') f.b = true;
+  if (t==='EM'||t==='I') f.i = true;
+  if (t==='U') f.u = true;
+  if (t==='SUP') f.sup = true;
+  if (t==='SUB') f.sub = true;
+  return f;
+}
+function inlineNode(n, fmt, acc){
+  if (n.nodeType === 3){ if (n.nodeValue) acc.push(Object.assign({text:n.nodeValue}, fmt)); return; }
+  if (n.nodeType !== 1) return;
+  if (n.tagName === 'BR'){ acc.push({br:true}); return; }
+  if (n.tagName === 'IMG') return;
+  if (n.tagName === 'A'){
+    var href = n.getAttribute('href') || '';
+    if (/^#(footnote|endnote)-ref-/.test(href)) return;
+    if (/^#(footnote|endnote)-\d+/.test(href) && /^(footnote|endnote)-ref-/.test(n.id || '')){ acc.push({ fn: href.slice(1) }); return; }
+  }
+  var f = fmtFor(n, fmt);
+  for (var c = n.firstChild; c; c = c.nextSibling) inlineNode(c, f, acc);
+}
+function plain(runs){ return runs.map(function(r){ return r.br ? ' ' : (r.text||''); }).join(''); }
+function trimRuns(runs){
+  runs = runs.slice();
+  for (var i = 0; i < runs.length; i++){ if (runs[i].text != null){ runs[i] = Object.assign({}, runs[i], {text: runs[i].text.replace(/^\s+/, '')}); if (runs[i].text) break; } }
+  for (var j = runs.length-1; j >= 0; j--){ if (runs[j].text != null){ runs[j] = Object.assign({}, runs[j], {text: runs[j].text.replace(/\s+$/, '')}); if (runs[j].text) break; } }
+  return runs.filter(function(r){ return r.br || r.text; });
+}
+function hasImg(n){ return n.nodeType === 1 && (n.tagName === 'IMG' || n.querySelector('img')); }
+function imgBlock(n){
+  var m = /^data:(image\/[\w.+-]+);base64,(.*)$/.exec(n.getAttribute('src') || '');
+  return { t:'img', mime: m ? m[1] : '', b64: m ? m[2] : '' };
+}
+function paraWithImages(p, out){
+  var acc = [];
+  function flush(){ var r = trimRuns(acc); if (r.length) out.push({t:'p', runs:r}); acc = []; }
+  function visit(n, fmt){
+    if (n.nodeType === 1 && n.tagName === 'IMG'){ flush(); out.push(imgBlock(n)); return; }
+    if (n.nodeType === 1 && hasImg(n)){ var f = fmtFor(n, fmt); for (var c = n.firstChild; c; c = c.nextSibling) visit(c, f); return; }
+    inlineNode(n, fmt, acc);
+  }
+  for (var c = p.firstChild; c; c = c.nextSibling) visit(c, {});
+  flush();
+}
+function walkList(list, out, depth){
+  var ordered = list.tagName === 'OL', k = 0;
+  for (var li = list.firstElementChild; li; li = li.nextElementSibling){
+    if (li.tagName !== 'LI') continue;
+    k++;
+    var acc = [], nested = [];
+    for (var c = li.firstChild; c; c = c.nextSibling){
+      if (c.nodeType === 1 && (c.tagName === 'UL' || c.tagName === 'OL')) nested.push(c); else inlineNode(c, {}, acc);
+    }
+    out.push({ t:'li', runs: trimRuns(acc), marker: ordered ? k+'.' : '•', depth: depth });
+    nested.forEach(function(n){ walkList(n, out, depth+1); });
+  }
+}
+function tableBlock(tbl){
+  var rows = [];
+  for (var i = 0; i < tbl.rows.length; i++){
+    var tr = tbl.rows[i], cells = [];
+    for (var j = 0; j < tr.cells.length; j++){
+      var c = tr.cells[j], blocks = [];
+      walkBlocks(c, blocks);
+      cells.push({ blocks: blocks, th: c.tagName === 'TH', cs: c.colSpan || 1, rs: c.rowSpan || 1 });
+    }
+    rows.push(cells);
+  }
+  return { t:'table', rows: rows };
+}
+function collectFootnotes(list){
+  for (var li = list.firstElementChild; li; li = li.nextElementSibling){
+    var acc = [];
+    for (var c = li.firstChild; c; c = c.nextSibling) inlineNode(c, {}, acc);
+    curFn[li.id] = trimRuns(acc);
+  }
+}
+function eachRuns(blocks, cb){
+  blocks.forEach(function(b){
+    if (b.runs) cb(b.runs, b);
+    if (b.t === 'table') b.rows.forEach(function(r){ r.forEach(function(c){ eachRuns(c.blocks, cb); }); });
+  });
+}
+function walkBlocks(parent, out){
+  var pend = [];
+  function flush(){ var r = trimRuns(pend); if (r.length) out.push({t:'p', runs:r}); pend = []; }
+  for (var n = parent.firstChild; n; n = n.nextSibling){
+    if (n.nodeType === 3){ if (n.nodeValue) pend.push({text:n.nodeValue}); continue; }
+    if (n.nodeType !== 1) continue;
+    var tag = n.tagName;
+    if (/^H[1-6]$/.test(tag)){
+      flush();
+      var acc = []; inlineNode(n, {}, acc); acc = trimRuns(acc);
+      if (acc.length) out.push({t:'h', lvl: Math.min(+tag[1], 6), runs: acc, fromWord: true});
+    } else if (tag === 'P'){ flush(); paraWithImages(n, out); }
+    else if (tag === 'UL' || tag === 'OL'){
+      flush();
+      if (n.firstElementChild && /^(footnote|endnote)-\d+/.test(n.firstElementChild.id || '')) collectFootnotes(n); else walkList(n, out, 0);
+    }
+    else if (tag === 'TABLE'){ flush(); out.push(tableBlock(n)); }
+    else if (tag === 'IMG'){ flush(); out.push(imgBlock(n)); }
+    else if (tag === 'DIV' || tag === 'BLOCKQUOTE' || tag === 'SECTION'){ flush(); walkBlocks(n, out); }
+    else inlineNode(n, {}, pend);
+  }
+  flush();
+}
+async function convertFile(f){
+  var res = await mammoth.convertToHtml({ arrayBuffer: f.buf.slice(0) }, {
+    convertImage: mammoth.images.imgElement(function(img){
+      return img.read('base64').then(function(b64){ return { src: 'data:'+img.contentType+';base64,'+b64 }; });
+    })
+  });
+  var doc = new DOMParser().parseFromString(res.value, 'text/html');
+  curFn = {};
+  var blocks = []; walkBlocks(doc.body, blocks);
+  var map = {};
+  eachRuns(blocks, function(runs){
+    runs.forEach(function(r){
+      if (!r.fn) return;
+      if (!map[r.fn]){ map[r.fn] = ++FN.seq; FN.store[map[r.fn]] = curFn[r.fn] || []; }
+      r.fn = map[r.fn];
+    });
+  });
+  blocks.forEach(function(b){ if (b.t === 'h' && f.shift) b.lvl = Math.max(1, Math.min(6, b.lvl + f.shift)); });
+  return blocks;
+}
+
+/* ---------- heuristics ---------- */
+function guessLevel(t){
+  t = t.trim();
+  if (!t || t.length > 40 || /[。！？；，]$/.test(t)) return 0;
+  if (/^第\s*[一二三四五六七八九十百零〇\d]+\s*章/.test(t)) return 1;
+  if (/^(摘要|中文摘要|英文摘要|Abstract|誌謝|謝誌|致謝|目錄|參考文獻|參考資料|References|Bibliography)$/i.test(t)) return 1;
+  if (/^(附錄|Appendix)/i.test(t)) return 1;
+  if (/^第\s*[一二三四五六七八九十百零〇\d]+\s*節/.test(t)) return 2;
+  if (/^\d+\.\d+\.\d+\s*\S/.test(t)) return 3;
+  if (/^\d+\.\d+\s*\S/.test(t)) return 2;
+  if (/^[壹貳參叁肆伍陸柒捌玖拾]+\s*[、．.]\s*\S/.test(t)) return 3;
+  if (/^[一二三四五六七八九十]+\s*[、．.]\s*\S/.test(t)) return 4;
+  if (/^[（(]\s*[一二三四五六七八九十]+\s*[）)]\s*\S/.test(t)) return 5;
+  return 0;
+}
+function detectHeadings(all){
+  all.forEach(function(b){
+    if (b.t !== 'p') return;
+    var lv = guessLevel(plain(b.runs));
+    if (lv){ b.t = 'h'; b.lvl = lv; }
+  });
+}
+var RE_CAP = /^\s*(圖|表|Figure|Fig\.?|Table)\s*((?:\d+(?:\s*[-–.]\s*\d+)?)|[一二三四五六七八九十]+)(?:\s*[：:.．、]\s*|\s+|$)(.*)$/i;
+function detectCaptions(all){
+  all.forEach(function(b){
+    if (b.t !== 'p') return;
+    var t = plain(b.runs).trim();
+    if (/^(資料來源|資料來源及註解|來源|Source|Note|註)\s*[：:]/i.test(t) && t.length < 400){ b.t = 'src'; return; }
+    if (t.length > 70 || /[。]$/.test(t)) return;
+    var m = RE_CAP.exec(t); if (!m) return;
+    var lab = m[1], label = /^fig/i.test(lab) ? 'Figure' : /^table/i.test(lab) ? 'Table' : lab;
+    b.t = 'cap'; b.label = label; b.num = m[2].replace(/\s+/g, ''); b.title = (m[3] || '').trim();
+  });
+}
+
+/* ---------- punctuation and figure references ---------- */
+var PMAP = { ',':'，', ';':'；', ':':'：', '!':'！', '?':'？' };
+function isCjk(ch){ return /[\u4e00-\u9fff\u3400-\u4dbf]/.test(ch || ''); }
+function isCjkish(ch){ return /[\u4e00-\u9fff\u3400-\u4dbf\uff09\u300d\u300f\u3002\uff0c\uff1b\uff1a\uff01\uff1f]/.test(ch || ''); }
+function fixPunct(all, rep){
+  var count = 0;
+  eachRuns(all, function(runs){
+    var segs = [], text = '';
+    runs.forEach(function(r){
+      var t = r.br ? '\n' : (r.text || '');
+      segs.push({ r: r, start: text.length, len: t.length }); text += t;
+    });
+    var out = text.split(''), stack = [];
+    for (var i = 0; i < text.length; i++){
+      var c = text[i], p = text[i-1] || '', n = text[i+1] || '';
+      if (PMAP[c] && isCjkish(p) && !(c === ',' && /\d/.test(n))){ out[i] = PMAP[c]; count++; }
+      else if (c === '.' && isCjkish(p) && (n === '' || /\s/.test(n) || isCjk(n))){ out[i] = '。'; count++; }
+      else if (c === '('){ var cv = isCjk(n) || isCjk(p); stack.push(cv); if (cv){ out[i] = '（'; count++; } }
+      else if (c === ')'){ var was = stack.pop(); if (was || isCjk(p)){ out[i] = '）'; count++; } }
+    }
+    segs.forEach(function(g){ if (g.r.text != null && !g.r.br) g.r.text = out.slice(g.start, g.start + g.len).join(''); });
+  });
+  rep.punct = count;
+}
+function figKey(label, num){
+  var l = /^fig/i.test(label) ? 'Figure' : /^table/i.test(label) ? 'Table' : label;
+  return l + num.replace(/\s+/g, '').replace(/[–.]/g, '-');
+}
+function checkFigRefs(all, rep){
+  var caps = {};
+  all.forEach(function(b){ if (b.t === 'cap') caps[figKey(b.label, b.num)] = b.label + ' ' + b.num; });
+  var body = all.filter(function(b){ return b.t === 'p' || b.t === 'li'; }).map(function(b){ return plain(b.runs); }).join('\n');
+  var seen = {}, m, re = /(圖|表|Figure|Fig\.?|Table)\s*(\d+(?:\s*[-–.]\s*\d+)?|[一二三四五六七八九十]+(?=所示|顯示|列|[\s，。、；：）)」]|$))/gi;
+  while ((m = re.exec(body))) seen[figKey(m[1], m[2])] = m[1] + ' ' + m[2];
+  rep.figMissing = Object.keys(seen).filter(function(k){ return !caps[k]; }).map(function(k){ return seen[k]; });
+  rep.figUnref = Object.keys(caps).filter(function(k){ return !seen[k]; }).map(function(k){ return caps[k]; });
+  rep.relRefs = [];
+  var rr = /[見如依由於從在參閱]\s*[上下]\s*[表圖]/g;
+  while ((m = rr.exec(body)) && rep.relRefs.length < 40){
+    rep.relRefs.push(body.slice(Math.max(0, m.index - 6), m.index + m[0].length + 6).replace(/\n/g, ' '));
+  }
+}
+
+/* ---------- references ---------- */
+var RE_REFH = /^(第\s*[一二三四五六七八九十百零〇\d]+\s*章\s*)?(參考文獻|參考資料|references?|bibliography)\s*$/i;
+var RE_APPX = /^(附錄|appendix)/i;
+function isRefHeading(b){ return b.t === 'h' && b.lvl === 1 && RE_REFH.test(plain(b.runs).trim()); }
+function normKey(s){ return s.replace(/[\s　]+/g,'').replace(/[.,;:()（）。，、；：「」『』"'’“”\-–—]/g,'').toLowerCase(); }
+function refInfo(text){
+  var t = text.trim(), y = null, m;
+  m = /[（(]\s*((?:19|20)\d{2})/.exec(t) || /((?:19|20)\d{2})/.exec(t);
+  if (m) y = m[1];
+  var key = null;
+  if (/^[一-鿿]/.test(t)){ m = /^([一-鿿·]{2,12}?)(?=[，,、。．.（(&＆和等])/.exec(t); key = m ? m[1] : t.slice(0,3); }
+  else { m = /^([A-Z][A-Za-zÀ-ɏ'’\-]+)/.exec(t); key = m ? m[1] : null; }
+  return { key: key, year: y };
+}
+function escRe(s){ return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
+
+function processRefs(all, report, cfg){
+  var refs = [], rest = [], inRef = false, headRuns = null;
+  all.forEach(function(b){
+    if (b.t === 'h' && b.lvl === 1){
+      if (isRefHeading(b)){ inRef = true; if (!headRuns) headRuns = b.runs; return; }
+      inRef = false;
+    }
+    if (inRef){
+      if (b.t === 'p' || b.t === 'li'){ if (plain(b.runs).trim()) refs.push(b); }
+      else if (b.t === 'table' || b.t === 'img' || b.t === 'cap'){ rest.push(b); }
+      return;
+    }
+    rest.push(b);
+  });
+  if (!refs.length) return { blocks: all, refs: [] };
+
+  var seen = {}, list = [], dup = 0;
+  refs.forEach(function(b){
+    var text = plain(b.runs).trim(), k = normKey(text);
+    if (seen[k]){ dup++; return; }
+    seen[k] = 1;
+    var info = refInfo(text);
+    list.push({ runs: b.runs, text: text, key: info.key, year: info.year });
+  });
+  var zh = new Intl.Collator('zh-Hant-u-co-stroke'), en = new Intl.Collator('en', {sensitivity:'base'});
+  var isCjk = function(s){ return /^[一-鿿]/.test(s); };
+  list.sort(function(a, b){
+    var ac = isCjk(a.text), bc = isCjk(b.text);
+    if (ac !== bc) return ac ? -1 : 1;
+    return ac ? zh.compare(a.text, b.text) : en.compare(a.text, b.text);
+  });
+  if (cfg.apa === 'none'){
+    var order = {}; refs.forEach(function(b, i){ var k = normKey(plain(b.runs).trim()); if (!(k in order)) order[k] = i; });
+    list.sort(function(a, b){ return order[normKey(a.text)] - order[normKey(b.text)]; });
+  }
+  var lint = [];
+  list.forEach(function(r){
+    var t = r.text, tag = t.slice(0, 30) + (t.length > 30 ? '…' : '');
+    if (cfg.apa === 'apa6' && /https?:\/\/(dx\.)?doi\.org\/10\./i.test(t)) lint.push('第 6 版的 DOI 要寫成 doi:10.xxxx：' + tag);
+    if (cfg.apa === 'apa7' && /\bdoi:\s*10\./i.test(t)) lint.push('第 7 版的 DOI 要寫成 https://doi.org/10.xxxx：' + tag);
+    if (cfg.apa === 'apa7' && /Retrieved from/i.test(t)) lint.push('第 7 版網址前不加 Retrieved from：' + tag);
+  });
+  report.lint = lint;
+  report.refCount = list.length; report.refDup = dup;
+
+  var body = rest.filter(function(b){ return b.t === 'p' || b.t === 'li'; }).map(function(b){ return plain(b.runs); }).join('\n');
+  var notCited = [];
+  list.forEach(function(r){
+    if (!r.key || !r.year){ notCited.push(r.text.slice(0, 40) + '（無法判斷作者或年份，請自行檢查）'); return; }
+    var gap = isCjk(r.text) ? 15 : 40;
+    var re = new RegExp(escRe(r.key) + '[^\\n]{0,' + gap + '}?' + r.year);
+    if (!re.test(body)) notCited.push(r.text.slice(0, 40));
+  });
+  var missing = {}, add = function(key, year){ var ok = list.some(function(r){ return r.year === year && r.text.slice(0,100).indexOf(key) >= 0; }); if (!ok) missing[key + ' (' + year + ')'] = 1; };
+  var m, reW = /([A-Z][A-Za-zÀ-ɏ'’\-]{1,})(?:\s+et\s+al\.?|\s*(?:&|and)\s+[A-Z][A-Za-zÀ-ɏ'’\-]+)?(?:,\s*|\s*\()((?:19|20)\d{2})[a-z]?/g;
+  while ((m = reW.exec(body))) add(m[1], m[2]);
+  var reC = /[（(；;]\s*([一-鿿]{2,12}?)(?:等人?)?[，,]\s*((?:19|20)\d{2})[a-z]?/g;
+  while ((m = reC.exec(body))) add(m[1], m[2]);
+  report.notCited = notCited; report.missing = Object.keys(missing);
+
+  var head = { t:'h', lvl:1, runs: headRuns, forcePB: true };
+  var refBlocks = [head].concat(list.map(function(r){ return { t:'ref', runs: r.runs }; }));
+  var at = -1;
+  for (var i = 0; i < rest.length; i++){ if (rest[i].t === 'h' && rest[i].lvl === 1 && RE_APPX.test(plain(rest[i].runs).trim())){ at = i; break; } }
+  if (at < 0) at = rest.length;
+  return { blocks: rest.slice(0, at).concat(refBlocks, rest.slice(at)), refs: list };
+}
+
+/* ---------- block model -> docx ---------- */
+function imgSize(b){
+  return new Promise(function(res){
+    var im = new Image();
+    im.onload = function(){ res([im.naturalWidth || 400, im.naturalHeight || 300]); };
+    im.onerror = function(){ res([400, 300]); };
+    im.src = 'data:' + b.mime + ';base64,' + b.b64;
+  });
+}
+function b64ToBytes(b64){ var s = atob(b64), u = new Uint8Array(s.length); for (var i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u; }
+var IMG_TYPES = { 'image/png':'png', 'image/jpeg':'jpg', 'image/jpg':'jpg', 'image/gif':'gif', 'image/bmp':'bmp' };
+
+async function resolveImages(all, warn){
+  var list = [];
+  (function collect(blocks){
+    blocks.forEach(function(b){
+      if (b.t === 'img') list.push(b);
+      if (b.t === 'table') b.rows.forEach(function(r){ r.forEach(function(c){ collect(c.blocks); }); });
+    });
+  })(all);
+  var skipped = 0;
+  for (var i = 0; i < list.length; i++){
+    var b = list[i];
+    if (!IMG_TYPES[b.mime] || !b.b64){ b.skip = true; skipped++; continue; }
+    var sz = await imgSize(b); b.w = sz[0]; b.h = sz[1];
+  }
+  if (skipped) warn.push(skipped + ' 張圖片格式不支援（例如向量圖），已略過，請手動補上。');
+  return list.length - skipped;
+}
+
+function buildDoc(all, cfg, rep){
+  var D = docx;
+  var S = cfg.size;
+  var fonts = { ascii: cfg.latin, hAnsi: cfg.latin, cs: cfg.latin, eastAsia: cfg.cjk };
+  var mt = Math.round(cfg.mT * 567), mb = Math.round(cfg.mB * 567), ml = Math.round(cfg.mL * 567), mr = Math.round(cfg.mR * 567);
+  var textW = 11906 - ml - mr;
+  var exact = cfg.lineType === 'exact';
+  var lineTw = exact ? Math.round(cfg.line * 20) : Math.round(S * 20 * 1.17 * cfg.line);
+  var gapTw = Math.round(cfg.gap * lineTw);
+  var srcSize = Math.round(Math.min(S, 12) * 2);
+  var maxImgPx = Math.floor(textW / 15);
+  var capLabels = {};
+
+  function mkRuns(runs, extra){
+    extra = extra || {};
+    return runs.map(function(r){
+      if (r.br) return new D.TextRun({ break: 1 });
+      if (r.fn) return (typeof D.FootnoteReferenceRun === 'function') ? new D.FootnoteReferenceRun(r.fn) : new D.TextRun({ text: '[' + r.fn + ']', superScript: true });
+      return new D.TextRun({ text: r.text, size: extra.size, bold: r.b || extra.bold || undefined, italics: r.i || undefined,
+        underline: r.u ? {} : undefined, superScript: r.sup || undefined, subScript: r.sub || undefined });
+    });
+  }
+  function imgPara(b, maxW){
+    var w = b.w, h = b.h, maxH = 740;
+    var k = Math.min(1, maxW / w, maxH / h);
+    return new D.Paragraph({ alignment: D.AlignmentType.CENTER, spacing: { before: 120, after: 60, line: 240 },
+      children: [ new D.ImageRun({ data: b64ToBytes(b.b64), type: IMG_TYPES[b.mime], transformation: { width: Math.max(1, Math.round(w*k)), height: Math.max(1, Math.round(h*k)) } }) ] });
+  }
+  function renderBlock(b, cell, maxW){
+    if (b.t === 'h'){
+      var hl = [D.HeadingLevel.HEADING_1, D.HeadingLevel.HEADING_2, D.HeadingLevel.HEADING_3, D.HeadingLevel.HEADING_4, D.HeadingLevel.HEADING_5, D.HeadingLevel.HEADING_6][b.lvl-1];
+      return [ new D.Paragraph({ heading: hl, pageBreakBefore: (cfg.pb && b.lvl === 1 && !b.first) || !!b.forcePB, children: mkRuns(b.runs) }) ];
+    }
+    if (b.t === 'p'){
+      var long = plain(b.runs).length > 30;
+      if (cell) return [ new D.Paragraph({ spacing: { line: 240 }, children: mkRuns(b.runs, { bold: b.th }) }) ];
+      return [ new D.Paragraph({ alignment: D.AlignmentType.JUSTIFIED, spacing: gapTw ? { before: gapTw } : undefined, indent: (cfg.indent && long) ? { firstLine: Math.round(S * 40) } : undefined, children: mkRuns(b.runs) }) ];
+    }
+    if (b.t === 'li'){
+      return [ new D.Paragraph({ spacing: cell ? { line: 240 } : undefined, indent: { left: 480 * (b.depth + 1), hanging: 360 },
+        children: [ new D.TextRun({ text: b.marker + ' ' }) ].concat(mkRuns(b.runs)) }) ];
+    }
+    if (b.t === 'ref'){
+      return [ new D.Paragraph({ spacing: gapTw ? { before: gapTw } : undefined, indent: { left: 720, hanging: 720 }, children: mkRuns(b.runs) }) ];
+    }
+    if (b.t === 'src'){
+      return [ new D.Paragraph({ alignment: D.AlignmentType.LEFT, spacing: { line: 240, before: 60, after: 120 }, indent: { left: 480 },
+        children: b.runs.map(function(r){ return r.br ? new D.TextRun({ break: 1 }) : new D.TextRun({ text: r.text, size: srcSize, italics: r.i || undefined, bold: r.b || undefined }); }) }) ];
+    }
+    if (b.t === 'cap'){
+      capLabels[b.label] = (capLabels[b.label] || 0) + 1;
+      var isTab = b.label === '表' || b.label === 'Table';
+      var sep = /^[A-Za-z]/.test(b.label) ? ' ' : ' ';
+      return [ new D.Paragraph({ style: isTab ? 'TableCaption' : 'FigureCaption', keepNext: isTab,
+        children: [ new D.TextRun({ text: b.label + sep + b.num + (b.title ? '　' + b.title : '') }) ] }) ];
+    }
+    if (b.t === 'img'){
+      if (b.skip) return [];
+      return [ imgPara(b, maxW || maxImgPx) ];
+    }
+    if (b.t === 'table') return [ renderTable(b) ];
+    return [];
+  }
+  function renderTable(b){
+    var ncol = 0;
+    (b.rows[0] || []).forEach(function(c){ ncol += c.cs; });
+    b.rows.forEach(function(r){ var n = 0; r.forEach(function(c){ n += c.cs; }); if (n > ncol) ncol = n; });
+    ncol = Math.max(1, ncol);
+    var colW = Math.floor(textW / ncol), cellPx = Math.floor(colW / 15) - 12;
+    var rows = b.rows.map(function(r){
+      return new D.TableRow({ children: r.map(function(c){
+        var kids = [];
+        c.blocks.forEach(function(x){ if (c.th && x.t === 'p') x = Object.assign({}, x, { th: true }); kids = kids.concat(renderBlock(x, true, cellPx * c.cs)); });
+        if (!kids.length) kids = [ new D.Paragraph({ children: [] }) ];
+        return new D.TableCell({ children: kids, columnSpan: c.cs > 1 ? c.cs : undefined, rowSpan: c.rs > 1 ? c.rs : undefined,
+          width: { size: colW * c.cs, type: D.WidthType.DXA },
+          shading: c.th ? { type: D.ShadingType.CLEAR, fill: 'EDEDED', color: 'auto' } : undefined });
+      }) });
+    });
+    var cols = []; for (var i = 0; i < ncol; i++) cols.push(colW);
+    return new D.Table({ width: { size: colW * ncol, type: D.WidthType.DXA }, columnWidths: cols, rows: rows });
+  }
+
+  // split pre-matter (cover, abstract) from the body
+  var split = 0;
+  if (cfg.toc && cfg.tocAfter){
+    split = -1;
+    for (var i = 0; i < all.length; i++){
+      var b = all[i];
+      if (b.t === 'h' && b.lvl === 1 && !/^(摘要|中文摘要|英文摘要|abstract|誌謝|謝誌|致謝)$/i.test(plain(b.runs).trim())){ split = i; break; }
+    }
+    if (split < 0) split = 0;
+  }
+  var pre = all.slice(0, split), main = all.slice(split);
+  if (main.length) main[0].first = true;
+  var flat = function(arr){ var o = []; arr.forEach(function(b){ o = o.concat(renderBlock(b, false, maxImgPx)); }); return o; };
+  var preKids = flat(pre), mainKids = flat(main);
+
+  var front = preKids.slice();
+  var title = function(text, pb){ return new D.Paragraph({ alignment: D.AlignmentType.CENTER, pageBreakBefore: pb, spacing: { before: 240, after: 240 },
+    children: [ new D.TextRun({ text: text, bold: true, size: cfg.h[0] * 2 }) ] }); };
+  if (cfg.toc){
+    front.push(title('目　錄', front.length > 0));
+    front.push(new D.TableOfContents('目錄', { hyperlink: true, headingStyleRange: '1-3' }));
+    if (cfg.lof){
+      [['表','表目錄'],['Table','List of Tables'],['圖','圖目錄'],['Figure','List of Figures']].forEach(function(p){
+        if (capLabels[p[0]]){
+          var sty = (p[0] === '表' || p[0] === 'Table') ? 'TableCaption' : 'FigureCaption';
+          front.push(title(p[1].length <= 3 ? p[1].split('').join('　') : p[1], true));
+          front.push(new D.TableOfContents(p[1], { hyperlink: true, stylesWithLevels: [ new D.StyleLevel(sty, 1) ] }));
+        }
+      });
+    }
+  }
+
+  var pnRun = { size: Math.round(cfg.pnSize * 2), font: { ascii: 'Times New Roman', hAnsi: 'Times New Roman', cs: 'Times New Roman', eastAsia: 'Times New Roman' } };
+  var footer = cfg.pn ? { default: new D.Footer({ children: [ new D.Paragraph({ alignment: D.AlignmentType.CENTER, spacing: { line: 240 },
+    children: [ new D.TextRun(Object.assign({ children: [ D.PageNumber.CURRENT ] }, pnRun)) ] }) ] }) } : undefined;
+  var pageBase = function(fmt){
+    var pg = { size: { width: 11906, height: 16838 }, margin: { top: mt, bottom: mb, left: ml, right: mr, header: 708, footer: Math.round(cfg.pnDist * 567) } };
+    if (fmt) pg.pageNumbers = { start: 1, formatType: fmt };
+    return pg;
+  };
+  var sections = [];
+  if (cfg.cover){
+    var cv = cfg.cv, MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+    var ph = function(t, d){ return t || d; };
+    var roc = ph(cv.year, '○○'), mo = cv.month >= 1 && cv.month <= 12 ? String(cv.month) : '○';
+    var enDate = (cv.month >= 1 && cv.month <= 12 && /^\d+$/.test(cv.year)) ? MONTHS[cv.month-1] + ', ' + (parseInt(cv.year, 10) + 1911) : '英文月 西元年';
+    var line = function(text, pt, bold, after){ return new D.Paragraph({ alignment: D.AlignmentType.CENTER, spacing: { line: 240, lineRule: D.LineRuleType.AUTO, before: 0, after: after },
+      children: [ new D.TextRun({ text: text, size: pt * 2, bold: !!bold }) ] }); };
+    var coverPage = function(){ return [
+      line(ph(cv.prog, '靜宜大學管理碩士在職專班'), 22, true, 160),
+      line('碩士論文', 28, true, 160),
+      line(ph(cv.progEn, 'Executive Master Program of Business Administration, Providence University'), 14, false, 160),
+      line('Master Thesis', 20, true, 900),
+      line(ph(cv.titleZh, '（論文中文題目）'), 20, true, 160),
+      line(ph(cv.titleEn, '（論文英文題目）'), 16, true, 1400),
+      line('研究生：' + ph(cv.authZh, '○○○') + ' 撰', 16, false, 160),
+      line('Graduate Student: ' + ph(cv.authEn, '○○○'), 14, false, 420),
+      line('指導教授：' + ph(cv.advZh, '○○○') + ' 博士', 16, false, 160),
+      line('Advisor: ' + ph(cv.advEn, '○○○') + ', Ph.D.', 14, false, 1000),
+      line('中華民國' + roc + '年' + mo + '月', 16, false, 160),
+      line(enDate, 14, false, 0)
+    ]; };
+    var brk = function(){ return new D.Paragraph({ children: [ new D.PageBreak() ] }); };
+    sections.push({ properties: { page: pageBase(null) }, children: coverPage().concat([ brk(), brk() ], coverPage()) });
+  }
+  if (front.length) sections.push({ properties: { page: pageBase(D.NumberFormat.LOWER_ROMAN) }, footers: footer, children: front });
+  sections.push({ properties: { page: pageBase(D.NumberFormat.DECIMAL) }, footers: footer, children: mainKids.length ? mainKids : [ new D.Paragraph({ children: [] }) ] });
+
+  function hStyle(n, id){
+    return { id: 'Heading' + n, name: 'Heading ' + n, basedOn: 'Normal', next: 'Normal', quickFormat: true,
+      run: { font: fonts, size: Math.round(cfg.h[n-1] * 2), bold: true, color: '000000' },
+      paragraph: { alignment: n === 1 ? D.AlignmentType.CENTER : D.AlignmentType.LEFT, spacing: { before: n === 1 ? 0 : 240, after: n === 1 ? cfg.h1After : 160, line: 240, lineRule: D.LineRuleType.AUTO }, keepNext: true, outlineLevel: n - 1 } };
+  }
+  var fnDefs = {};
+  if (typeof D.FootnoteReferenceRun === 'function'){
+    Object.keys(FN.store).forEach(function(k){
+      fnDefs[k] = { children: [ new D.Paragraph({ spacing: { line: 240, lineRule: D.LineRuleType.AUTO }, children: mkRuns(FN.store[k], { size: 20 }) }) ] };
+    });
+  }
+  var doc = new D.Document({
+    creator: '論文整理工具', title: '論文',
+    features: { updateFields: true },
+    footnotes: fnDefs,
+    styles: {
+      default: { document: { run: { font: fonts, size: Math.round(S * 2) }, paragraph: { spacing: exact ? { line: Math.round(cfg.line * 20), lineRule: D.LineRuleType.EXACT } : { line: Math.round(cfg.line * 240), lineRule: D.LineRuleType.AUTO } } } },
+      paragraphStyles: [ hStyle(1), hStyle(2), hStyle(3), hStyle(4), hStyle(5), hStyle(6),
+        { id: 'FigureCaption', name: 'FigureCaption', basedOn: 'Normal', next: 'Normal', quickFormat: true,
+          run: { font: fonts, size: Math.round(S * 2), color: '000000' },
+          paragraph: { alignment: D.AlignmentType.CENTER, spacing: { before: 120, after: 120, line: 240 } } },
+        { id: 'TableCaption', name: 'TableCaption', basedOn: 'Normal', next: 'Normal', quickFormat: true,
+          run: { font: fonts, size: Math.round(S * 2), color: '000000' },
+          paragraph: { alignment: D.AlignmentType.CENTER, spacing: { before: 120, after: 120, line: 240 } } } ]
+    },
+    sections: sections
+  });
+  rep.capLabels = capLabels;
+  return doc;
+}
+
+/* ---------- run ---------- */
+function readCfg(){
+  var pk = $('#preset').value, p = PRESETS[pk] || PRESETS.tw;
+  var num = function(id, d){ var v = parseFloat($('#'+id).value); return isFinite(v) && v > 0 ? v : d; };
+  var gap = parseFloat($('#gap').value); if (!isFinite(gap) || gap < 0) gap = 0;
+  var v = function(id){ return $('#'+id).value.trim(); };
+  return {
+    cjk: v('cjk') || p.cjk, latin: v('latin') || p.latin,
+    size: num('size', p.size), lineType: $('#lineType').value, line: num('line', p.line), gap: gap,
+    mT: num('mT', p.mT), mB: num('mB', p.mB), mL: num('mL', p.mL), mR: num('mR', p.mR),
+    h: p.h, h1After: p.h1After, pnSize: p.pnSize, pnDist: p.pnDist,
+    detect: $('#detect').checked, fixPunct: $('#fixPunct').checked, pb: $('#pb').checked, indent: $('#indent').checked, pn: $('#pn').checked,
+    toc: $('#toc').checked, tocAfter: $('#tocAfter').checked, lof: $('#lof').checked, refs: $('#refs').checked, apa: $('#apaVer').value,
+    cover: $('#cover').checked,
+    cv: { prog: v('cvProg'), progEn: v('cvProgEn'), titleZh: v('cvTitleZh'), titleEn: v('cvTitleEn'),
+          authZh: v('cvAuthZh'), authEn: v('cvAuthEn'), advZh: v('cvAdvZh'), advEn: v('cvAdvEn'), year: v('cvYear'), month: parseInt(v('cvMonth'), 10) }
+  };
+}
+function stat(n, label){ var d = el('div', {class:'stat'}); d.appendChild(el('b', null, String(n))); d.appendChild(el('span', null, label)); return d; }
+
+async function run(){
+  if (typeof mammoth === 'undefined' || typeof docx === 'undefined'){ setStatus('處理元件載入失敗，請重新整理頁面後再試。', true); return; }
+  var btn = $('#run'); btn.disabled = true; $('#report').classList.add('hidden'); state.blob = null;
+  var cfg = readCfg(), warn = [], all = [], rep = {};
+  FN.seq = 0; FN.store = {};
+  try {
+    for (var i = 0; i < state.files.length; i++){
+      var f = state.files[i];
+      setStatus('讀取第 ' + (i+1) + '/' + state.files.length + ' 個檔案：' + f.name);
+      try { all = all.concat(await convertFile(f)); }
+      catch (e){ warn.push('「' + f.name + '」無法讀取，已略過（' + (e && e.message ? e.message : '未知錯誤') + '）。'); }
+    }
+    if (!all.length) throw new Error('沒有讀到任何內容。');
+    setStatus('整理標題、圖表與參考文獻…');
+    if (cfg.fixPunct) fixPunct(all, rep);
+    if (cfg.detect) detectHeadings(all);
+    detectCaptions(all);
+    checkFigRefs(all, rep);
+    if (cfg.refs && state.pool.length){
+      all.push({ t:'h', lvl:1, runs:[{ text:'參考文獻' }] });
+      state.pool.forEach(function(t){ all.push({ t:'p', runs:[{ text:t }] }); });
+    }
+    if (cfg.refs){ var r = processRefs(all, rep, cfg); all = r.blocks; state.lastRefs = (r.refs || []).map(function(x){ return x.text; }); }
+    var imgCount = await resolveImages(all, warn);
+    setStatus('產生 Word 檔…');
+    var doc = buildDoc(all, cfg, rep);
+    state.blob = await docx.Packer.toBlob(doc);
+
+    var counts = [0,0,0,0,0,0];
+    all.forEach(function(b){ if (b.t === 'h') counts[b.lvl-1]++; });
+    var figs = (rep.capLabels['圖']||0) + (rep.capLabels['Figure']||0), tabs = (rep.capLabels['表']||0) + (rep.capLabels['Table']||0);
+    var tableCount = 0; all.forEach(function(b){ if (b.t === 'table') tableCount++; });
+    var st = $('#stats'); st.textContent = '';
+    st.appendChild(stat(state.files.length, '合併檔案'));
+    st.appendChild(stat(counts[0], '章（第 1 層標題）'));
+    st.appendChild(stat(counts[1] + counts[2] + counts[3] + counts[4] + counts[5], '節與小節'));
+    st.appendChild(stat(figs, '圖說'));
+    st.appendChild(stat(tabs, '表說'));
+    st.appendChild(stat(imgCount + ' / ' + tableCount, '圖片 / 表格'));
+    if (cfg.refs) st.appendChild(stat(rep.refCount || 0, '參考文獻'));
+
+    var is = $('#issues'); is.textContent = '';
+    var any = false, addI = function(t, w){ any = true; is.appendChild(el('li', w ? {class:'w'} : null, t)); };
+    warn.forEach(function(t){ addI(t, true); });
+    if (cfg.refs){
+      if (!rep.refCount) addI('找不到「參考文獻」標題，參考文獻沒有整理。請確認標題文字就是「參考文獻」或 References。', true);
+      else {
+        (rep.lint || []).slice(0, 15).forEach(function(t){ addI(t, true); });
+        if (rep.refDup) addI('移除 ' + rep.refDup + ' 筆重複的參考文獻。');
+        (rep.missing || []).slice(0, 25).forEach(function(t){ addI('內文有引用但參考文獻找不到：' + t, true); });
+        (rep.notCited || []).slice(0, 25).forEach(function(t){ addI('參考文獻未在內文找到引用：' + t, true); });
+        addI('引用檢查只比對第一作者和年份，多位作者或特殊寫法可能誤判，請當成提示使用。');
+      }
+    }
+    if (cfg.fixPunct && rep.punct) addI('已把 ' + rep.punct + ' 處中文後面的半形標點轉成全形。');
+    var nfn = Object.keys(FN.store).length;
+    if (nfn) addI('保留 ' + nfn + ' 則註腳，10 號字。編號從頭連續，沒有依章重新編號，需要的話請在 Word 內調整。');
+    (rep.relRefs || []).slice(0, 10).forEach(function(t){ addI('請改成明確的圖表編號（不要寫「見下表」「見下圖」）：…' + t + '…', true); });
+    (rep.figMissing || []).slice(0, 15).forEach(function(t){ addI('內文提到「' + t + '」，但文件裡找不到這個圖表說明。', true); });
+    (rep.figUnref || []).slice(0, 15).forEach(function(t){ addI('「' + t + '」在內文裡沒有被提到。', true); });
+    if (figs + tabs === 0 && cfg.lof) addI('沒有找到「圖 1」「表 1」格式的圖表說明，所以沒有建立圖表目錄。');
+    if (counts[0] + counts[1] === 0) addI('沒有判斷出任何標題，目錄會是空的。可以勾選「依文字判斷標題」，或在 Word 先套用標題樣式。', true);
+    if (!any) addI('沒有發現問題。');
+
+    var ol = $('#outline'); ol.textContent = '';
+    var shown = 0;
+    all.forEach(function(b){
+      if (b.t !== 'h' || shown >= 80) return;
+      shown++;
+      var t = plain(b.runs).trim(); if (t.length > 46) t = t.slice(0, 46) + '…';
+      ol.appendChild(el('li', {class: 'l' + b.lvl}, t));
+    });
+    $('#dlStatus').textContent = '';
+    $('#refOut').value = (state.lastRefs || []).join('\n'); $('#copyStatus').textContent = '';
+    $('#report').classList.remove('hidden');
+    setStatus('完成。');
+    $('#report').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  } catch (e){
+    setStatus('整理失敗：' + (e && e.message ? e.message : e), true);
+  } finally { btn.disabled = state.files.length === 0; }
+}
+
+/* ---------- literature search and pool ---------- */
+var POOL_KEY = 'thesisToolPool';
+function savePool(){ try { localStorage.setItem(POOL_KEY, JSON.stringify(state.pool)); } catch (e) {} }
+function loadPool(){
+  try { var v = JSON.parse(localStorage.getItem(POOL_KEY) || '[]'); if (Array.isArray(v)) state.pool = v.filter(function(x){ return typeof x === 'string' && x; }); } catch (e) {}
+}
+function renderPool(){
+  var ul = $('#poolList'); ul.textContent = '';
+  state.pool.forEach(function(t, i){
+    var li = el('li');
+    li.appendChild(el('span', { class: 'nm' }, t));
+    var rm = el('button', { type: 'button', 'aria-label': '從文獻庫移除：' + t.slice(0, 20) }, '移除');
+    rm.addEventListener('click', function(){ state.pool.splice(i, 1); savePool(); renderPool(); });
+    li.appendChild(rm); ul.appendChild(li);
+  });
+  $('#poolCount').textContent = state.pool.length ? '文獻庫共 ' + state.pool.length + ' 筆，整理時會併入參考文獻。' : '文獻庫是空的。';
+}
+$('#poolAdd').addEventListener('click', function(){
+  var seen = {}; state.pool.forEach(function(t){ seen[normKey(t)] = 1; });
+  var added = 0;
+  $('#poolIn').value.split(/\n+/).map(function(x){ return x.trim(); }).forEach(function(t){
+    if (t.length < 6) return;
+    var k = normKey(t); if (seen[k]) return;
+    seen[k] = 1; state.pool.push(t); added++;
+  });
+  if (added){ $('#poolIn').value = ''; savePool(); }
+  renderPool();
+});
+
+function renderLinks(){
+  var q = $('#kw').value.trim(), enc = encodeURIComponent(q), box = $('#kwLinks'); box.textContent = '';
+  var items = [
+    { name: 'Google 學術搜尋', note: '中英文期刊與論文', url: q ? 'https://scholar.google.com/scholar?hl=zh-TW&q=' + enc : 'https://scholar.google.com/' },
+    { name: 'Semantic Scholar', note: '英文文獻，可看引用次數', url: q ? 'https://www.semanticscholar.org/search?q=' + enc : 'https://www.semanticscholar.org/' },
+    { name: 'Crossref', note: '用 DOI 補齊書目資料', url: q ? 'https://search.crossref.org/?q=' + enc : 'https://search.crossref.org/' },
+    { name: '臺灣博碩士論文知識加值系統', note: '碩博士論文，開啟後貼上關鍵字', url: 'https://ndltd.ncl.edu.tw/', copy: true },
+    { name: '華藝線上圖書館', note: '中文期刊與學位論文，開啟後貼上關鍵字', url: 'https://www.airitilibrary.com/', copy: true },
+    { name: '臺灣期刊論文索引系統', note: '國家圖書館，開啟後貼上關鍵字', url: 'https://tci.ncl.edu.tw/', copy: true }
+  ];
+  items.forEach(function(it){
+    var a = el('a', { href: it.url, target: '_blank', rel: 'noopener noreferrer' }, it.name);
+    a.appendChild(el('small', null, it.note));
+    if (it.copy) a.addEventListener('click', function(){ try { if (q && navigator.clipboard) navigator.clipboard.writeText(q).catch(function(){}); } catch (e) {} });
+    box.appendChild(a);
+  });
+}
+$('#kw').addEventListener('input', renderLinks);
+
+var sampleFn = null;
+if (window.claude && window.claude.use){
+  window.claude.use('sample').then(function(sm){ if (sm){ sampleFn = sm; $('#kwAI').classList.remove('hidden'); } }).catch(function(){});
+}
+function addChips(words){
+  var box = $('#kwChips');
+  words.forEach(function(w){
+    if (typeof w !== 'string' || !w.trim()) return;
+    var b = el('button', { type: 'button' }, w.trim());
+    b.addEventListener('click', function(){ var kw = $('#kw'); kw.value = (kw.value.trim() + ' ' + w.trim()).trim(); renderLinks(); });
+    box.appendChild(b);
+  });
+}
+$('#kwAI').addEventListener('click', async function(){
+  var topic = $('#kw').value.trim(), st = $('#kwStatus');
+  if (!topic){ st.textContent = '請先輸入研究主題。'; return; }
+  if (!sampleFn) return;
+  var btn = $('#kwAI'); btn.disabled = true; st.textContent = '整理關鍵字中…';
+  try {
+    var prompt = '你是台灣管理學門碩士論文的文獻搜尋顧問。研究主題：「' + topic.slice(0, 200) + '」。請只輸出一個 JSON 物件，格式為 {"zh":[8到10個繁體中文搜尋關鍵字或片語],"en":[8到10個對應的英文搜尋關鍵字]}。只給關鍵字，不要列出任何文獻、作者或書目，不要加說明，不要用程式碼區塊。';
+    var out = await sampleFn(prompt, { cache: false, modelTier: 'quick' });
+    var txt = String(out && out.text || '').replace(/^```(?:json)?/i, '').replace(/```$/, '').trim();
+    var data = JSON.parse(txt.slice(txt.indexOf('{'), txt.lastIndexOf('}') + 1));
+    $('#kwChips').textContent = '';
+    addChips(Array.isArray(data.zh) ? data.zh.slice(0, 12) : []);
+    addChips(Array.isArray(data.en) ? data.en.slice(0, 12) : []);
+    st.textContent = '點關鍵字可加進搜尋欄。這些只是搜尋用字，不是文獻。';
+  } catch (e){
+    st.textContent = (e && e.code === 'rate_limited') ? '請稍後再試。' : (e && e.code === 'not_granted') ? '這個環境不允許使用 Claude 建議。' : '無法產生關鍵字，請再試一次。';
+  } finally { btn.disabled = false; }
+});
+async function copyText(text, statusEl, box){
+  try { await navigator.clipboard.writeText(text); statusEl.textContent = '已複製。'; }
+  catch (e){ if (box){ box.focus(); box.select(); } statusEl.textContent = '無法自動複製，請長按文字框，選全選再複製。'; }
+}
+$('#copyRefs').addEventListener('click', function(){ var b = $('#refOut'); if (!b.value){ $('#copyStatus').textContent = '沒有參考文獻可複製。'; return; } copyText(b.value, $('#copyStatus'), b); });
+$('#poolCopy').addEventListener('click', function(){
+  if (!state.pool.length){ $('#poolCount').textContent = '文獻庫是空的。'; return; }
+  var b = $('#poolIn'); b.value = state.pool.join('\n'); copyText(b.value, $('#poolCount'), b);
+});
+var guide = $('#guide'), lastFocus = null;
+function openGuide(){
+  lastFocus = document.activeElement;
+  try { if (typeof guide.showModal === 'function') guide.showModal(); else guide.setAttribute('open', ''); } catch (e) { guide.setAttribute('open', ''); }
+  $('#guideOk').focus();
+}
+function closeGuide(){
+  try { if (typeof guide.close === 'function') guide.close(); else guide.removeAttribute('open'); } catch (e) { guide.removeAttribute('open'); }
+  if (lastFocus && lastFocus.focus) lastFocus.focus();
+}
+$('#guideOk').addEventListener('click', closeGuide);
+$('#openGuide').addEventListener('click', openGuide);
+guide.addEventListener('click', function(e){ if (e.target === guide) closeGuide(); });
+loadPool(); renderPool(); renderLinks();
+openGuide();
+
+$('#run').addEventListener('click', run);
+
+$('#dl').addEventListener('click', async function(){
+  var ds = $('#dlStatus');
+  if (!state.blob){ ds.textContent = '請先整理文件。'; return; }
+  var why = '';
+  var dl = null;
+  if (!(window.claude && window.claude.use)) why = '找不到 Claude 執行環境（window.claude）';
+  else {
+    try { dl = await window.claude.use('downloads'); if (!dl) why = '下載功能回傳 null'; }
+    catch (e){ why = '載入下載功能時出錯：' + (e && (e.code || e.message) || e); }
+  }
+  if (!dl){
+    try {
+      var url = URL.createObjectURL(state.blob), a = document.createElement('a');
+      a.href = url; a.download = '論文整理結果.docx'; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function(){ URL.revokeObjectURL(url); }, 15000);
+      ds.textContent = '已嘗試直接下載（' + Math.round(state.blob.size / 1024) + ' KB）。如果沒有出現檔案，請看瀏覽器的下載清單；在 Claude 網頁內開啟時，請登入或改用單獨的 .html 檔案。（' + why + '）';
+    } catch (e){ ds.textContent = '無法下載。原因：' + why; }
+    return;
+  }
+  try {
+    var res = await dl.save({ filename: '論文整理結果.docx', data: state.blob });
+    ds.textContent = '已送出下載（' + (res && res.status || 'ok') + '，' + Math.round(state.blob.size / 1024) + ' KB）。如果沒看到檔案，請查看瀏覽器的下載清單。';
+  } catch (e){
+    var c = (e && e.code) || '無代碼', m = (e && e.message) || '';
+    ds.textContent = c === 'declined' ? '已取消下載。' : '下載失敗。代碼：' + c + (m ? '，訊息：' + m : '') + '。請把這行文字傳給我。';
+  }
+});
+})();
+</script>
+</body>
+</html>
