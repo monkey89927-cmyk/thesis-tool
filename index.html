@@ -143,6 +143,7 @@ textarea{width:100%;border:1px solid var(--line);border-radius:8px;padding:8px;b
       <label><input type="checkbox" id="fixPunct" checked>中文後面的半形標點轉成全形（，；：！？。（））</label>
       <label><input type="checkbox" id="toc" checked>產生目錄</label>
       <label><input type="checkbox" id="tocAfter" checked>目錄放在摘要之後</label>
+      <label><input type="checkbox" id="keepToc" checked>原稿已有目錄時，保留原稿的目次與圖表目錄（頁碼沿用原稿）</label>
       <label><input type="checkbox" id="lof" checked>產生圖目錄與表目錄</label>
     </div>
     <h3 style="margin-top:16px">引用格式與參考文獻</h3>
@@ -529,20 +530,46 @@ function coverGroup(t, i){
 
 /* ---------- remove the original static table of contents ---------- */
 var RE_TOCHEAD = /^(目次|目錄|表目錄|圖目錄|表次|圖次|圖表目錄|table of contents|list of tables|list of figures|contents)$/i;
-var RE_TOCLINE = /^.{1,120}?(\t|\s{2,}|[.…·．]{2,}|\s)[\divxlcIVXLC]{1,5}$/;
-function stripStaticToc(all){
-  var removed = 0, i = 0;
+var RE_TOCPAGE = /^(.*?)[\s\t.…·．]*?[\t\s.…·．]([\divxlcIVXLC]{1,5})$/;
+function tocLineOk(b){
+  if (b.t !== 'p' && b.t !== 'li') return false;
+  var t = plain(b.runs).trim();
+  if (!t || t.length > 140) return false;
+  return RE_TOCPAGE.test(t) || /[.…·．]{3,}$/.test(t);
+}
+function parseTocLine(t){
+  t = t.trim();
+  var m = RE_TOCPAGE.exec(t), text = t, page = '';
+  if (m){ text = m[1]; page = m[2]; }
+  text = text.replace(/[.…·．\s]+$/, '').replace(/\t/g, ' ');
+  var lv = guessLevel(text);
+  return { text: text, page: page, lvl: lv === 2 || lv === 3 ? lv - 1 : (/^(表|圖|Table|Figure)\s*\d/i.test(text) ? 0 : 0) };
+}
+/* find the original static table of contents; keep = turn it into 'tocl' blocks, otherwise remove it */
+function handleStaticToc(all, keep){
+  var count = 0, i = 0;
   while (i < all.length){
     var b = all[i];
     var t = (b.t === 'p' || b.t === 'h') ? plain(b.runs).replace(/[\s\u3000]+/g, '') : null;
     if (t && RE_TOCHEAD.test(t)){
       var j = i + 1;
-      while (j < all.length && (all[j].t === 'p' || all[j].t === 'li') && RE_TOCLINE.test(plain(all[j].runs).trim()) && plain(all[j].runs).length < 140) j++;
-      if (j - i - 1 >= 3){ all.splice(i, j - i); removed += j - i; continue; }
+      while (j < all.length && tocLineOk(all[j])) j++;
+      if (j - i - 1 >= 3){
+        var used = j - i;
+        if (keep){
+          var hd = plain(b.runs).replace(/[\s\u3000]+/g, ''); if (hd.length <= 4 && /[\u4e00-\u9fff]/.test(hd)) hd = hd.split('').join('\u3000');
+          var out = [{ t: 'toct', text: hd, pb: count > 0 || i > 0 }];
+          for (var k = i + 1; k < j; k++){ var pl = parseTocLine(plain(all[k].runs)); out.push({ t: 'tocl', text: pl.text, page: pl.page, lvl: pl.lvl }); }
+          all.splice.apply(all, [i, j - i].concat(out));
+          i += out.length;
+        } else { all.splice(i, j - i); }
+        count += used;
+        continue;
+      }
     }
     i++;
   }
-  return removed;
+  return count;
 }
 
 /* ---------- punctuation and figure references ---------- */
@@ -778,6 +805,15 @@ function buildDoc(all, cfg, rep){
       return [ new D.Paragraph({ alignment: D.AlignmentType.LEFT, spacing: { line: 240, before: 60, after: 120 }, indent: { left: 480 },
         children: b.runs.map(function(r){ return r.br ? new D.TextRun({ break: 1 }) : new D.TextRun({ text: r.text, size: srcSize, italics: r.i || undefined, bold: r.b || undefined }); }) }) ];
     }
+    if (b.t === 'toct'){
+      return [ new D.Paragraph({ alignment: D.AlignmentType.CENTER, pageBreakBefore: !!b.pb, spacing: { before: 240, after: 240 },
+        children: [ new D.TextRun({ text: b.text, bold: true, size: cfg.h[0] * 2 }) ] }) ];
+    }
+    if (b.t === 'tocl'){
+      return [ new D.Paragraph({ tabStops: [ { type: D.TabStopType.RIGHT, position: textW, leader: D.LeaderType.DOT } ],
+        indent: { left: b.lvl * 480 }, spacing: { before: 40, after: 40, line: 360 },
+        children: [ new D.TextRun({ text: b.text }), new D.TextRun({ children: [ new D.Tab(), b.page ] }) ] }) ];
+    }
     if (b.t === 'cap'){
       capLabels[b.label] = (capLabels[b.label] || 0) + 1;
       var isTab = b.label === '表' || b.label === 'Table';
@@ -832,7 +868,7 @@ function buildDoc(all, cfg, rep){
   var front = preKids.slice();
   var title = function(text, pb){ return new D.Paragraph({ alignment: D.AlignmentType.CENTER, pageBreakBefore: pb, spacing: { before: 240, after: 240 },
     children: [ new D.TextRun({ text: text, bold: true, size: cfg.h[0] * 2 }) ] }); };
-  if (cfg.toc){
+  if (cfg.toc && !cfg.tocKept){
     front.push(title('目　錄', front.length > 0));
     front.push(new D.TableOfContents('目錄', { hyperlink: true, headingStyleRange: '1-3' }));
     if (cfg.lof){
@@ -956,7 +992,7 @@ function readCfg(){
     mT: num('mT', p.mT), mB: num('mB', p.mB), mL: num('mL', p.mL), mR: num('mR', p.mR),
     h: p.h, h1After: p.h1After, pnSize: p.pnSize, pnDist: p.pnDist,
     detect: $('#detect').checked, fixPunct: $('#fixPunct').checked, pb: $('#pb').checked, indent: $('#indent').checked, pn: $('#pn').checked,
-    toc: $('#toc').checked, tocAfter: $('#tocAfter').checked, lof: $('#lof').checked, refs: $('#refs').checked, apa: $('#apaVer').value,
+    toc: $('#toc').checked, tocAfter: $('#tocAfter').checked, keepToc: $('#keepToc').checked, lof: $('#lof').checked, refs: $('#refs').checked, apa: $('#apaVer').value,
     cover: $('#cover').checked,
     cv: { prog: v('cvProg'), progEn: v('cvProgEn'), titleZh: v('cvTitleZh'), titleEn: v('cvTitleEn'),
           authZh: v('cvAuthZh'), authEn: v('cvAuthEn'), advZh: v('cvAdvZh'), advEn: v('cvAdvEn'), year: v('cvYear'), month: parseInt(v('cvMonth'), 10) }
@@ -980,7 +1016,11 @@ async function run(){
     setStatus('整理標題、圖表與參考文獻…');
     if (cfg.cover){ cfg.coverBlocks = takeCover(all, true); rep.coverFound = !!cfg.coverBlocks; }
     else if (takeCover(all, false)) rep.coverHint = true;
-    if (cfg.toc){ var rmToc = stripStaticToc(all); if (rmToc) warn.push('原稿中舊的目錄／圖表目錄（共 ' + rmToc + ' 行）已移除，改由工具重新產生。'); }
+    if (cfg.toc){
+      var nToc = handleStaticToc(all, cfg.keepToc);
+      if (nToc && cfg.keepToc){ cfg.tocKept = true; warn.push('原稿已有目次與圖表目錄，已原樣保留（共 ' + nToc + ' 行）。頁碼沿用原稿，整理後版面可能略有位移，交件前請對照內文頁碼確認；想改成自動產生請取消勾選「保留原稿目錄」。'); }
+      else if (nToc) warn.push('原稿中舊的目錄／圖表目錄（共 ' + nToc + ' 行）已移除，改由工具重新產生。');
+    }
     if (cfg.fixPunct) fixPunct(all, rep);
     if (cfg.detect) detectHeadings(all);
     detectCaptions(all);
@@ -994,7 +1034,7 @@ async function run(){
     setStatus('產生 Word 檔…');
     var doc = buildDoc(all, cfg, rep);
     state.blob = await docx.Packer.toBlob(doc);
-    if (cfg.toc && window.JSZip){
+    if (cfg.toc && !cfg.tocKept && window.JSZip){
       try { state.blob = await prefillToc(state.blob, all, cfg); } catch (e){ /* keep the plain file */ }
     }
 
