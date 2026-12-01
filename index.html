@@ -846,17 +846,17 @@ function buildDoc(all, cfg, rep){
     while (fs > 11 && estLines(fs) * fs * 2 > capPt) fs--;
     rep.coverSize = fs;
     var cfont = { ascii: cfg.cjk, hAnsi: cfg.cjk, cs: cfg.cjk, eastAsia: cfg.cjk };
-    var ln = function(text, ul){
-      return new D.Paragraph({ alignment: D.AlignmentType.CENTER, spacing: { line: fs * 40, lineRule: D.LineRuleType.EXACT, before: 0, after: 0 },
+    var ln = function(text, ul, pb){
+      return new D.Paragraph({ pageBreakBefore: !!pb, alignment: D.AlignmentType.CENTER, spacing: { line: fs * 40, lineRule: D.LineRuleType.EXACT, before: 0, after: 0 },
         children: text ? [ new D.TextRun({ text: text, size: fs * 2, font: cfont, underline: ul ? {} : undefined }) ] : [] });
     };
-    var coverPage = function(){
+    var coverPage = function(pb){
       var out = [], prev = -1;
-      items.forEach(function(it){ if (prev >= 0 && it.g !== prev) out.push(ln('')); prev = it.g; out.push(ln(it.t, it.ul)); });
+      items.forEach(function(it){ if (prev >= 0 && it.g !== prev) out.push(ln('')); out.push(ln(it.t, it.ul, pb && prev < 0)); prev = it.g; });
       return out;
     };
-    var brk = function(){ return new D.Paragraph({ children: [ new D.PageBreak() ] }); };
-    sections.push({ properties: { page: pageBase(null) }, children: coverPage().concat([ brk(), brk() ], coverPage()) });
+    var blankPg = function(){ return ln('', false, true); };
+    sections.push({ properties: { page: pageBase(null) }, children: coverPage(false).concat([ blankPg() ], coverPage(true)) });
   }
   if (front.length) sections.push({ properties: { page: pageBase(D.NumberFormat.LOWER_ROMAN) }, footers: footer, children: front });
   sections.push({ properties: { page: pageBase(D.NumberFormat.DECIMAL) }, footers: footer, children: mainKids.length ? mainKids : [ new D.Paragraph({ children: [] }) ] });
