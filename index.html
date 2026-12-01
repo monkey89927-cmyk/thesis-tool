@@ -479,6 +479,12 @@ function guessLevel(t){
 }
 function detectHeadings(all){
   all.forEach(function(b){
+    if (b.t === 'h'){
+      // headings already styled in Word: fix the level when the numbering says otherwise (e.g. 第一節 styled as Heading 1)
+      var lv0 = guessLevel(plain(b.runs));
+      if (lv0 && lv0 !== b.lvl) b.lvl = lv0;
+      return;
+    }
     if (b.t !== 'p') return;
     var lv = guessLevel(plain(b.runs));
     if (lv){ b.t = 'h'; b.lvl = lv; }
