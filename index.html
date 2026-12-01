@@ -673,7 +673,7 @@ async function resolveImages(all, warn){
     if (!IMG_TYPES[b.mime] || !b.b64){ b.skip = true; skipped++; continue; }
     var sz = await imgSize(b); b.w = sz[0]; b.h = sz[1];
   }
-  if (skipped) warn.push(skipped + ' 張圖片格式不支援（例如向量圖），已略過，請手動補上。');
+  if (skipped) warn.push(skipped + ' 張圖片是 WMF/EMF 等向量圖，網頁無法轉換；已在原位置標上黃底紅字提示，請在成品中搜尋「此處原有一張圖片」手動貼回（小技巧：在原稿 Word 對圖片按右鍵→另存成圖片→存成 PNG，再貼回）。');
   return list.length - skipped;
 }
 
@@ -734,7 +734,9 @@ function buildDoc(all, cfg, rep){
         children: [ new D.TextRun({ text: b.label + sep + b.num + (b.title ? '　' + b.title : '') }) ] }) ];
     }
     if (b.t === 'img'){
-      if (b.skip) return [];
+      if (b.skip) return [ new D.Paragraph({ alignment: D.AlignmentType.CENTER, keepNext: true,
+        shading: { type: D.ShadingType.CLEAR, fill: 'FFF2CC' },
+        children: [ new D.TextRun({ text: '【此處原有一張圖片（' + (b.mime || '向量圖') + '）無法自動轉入，請手動貼回】', color: 'C00000', bold: true }) ] }) ];
       return [ imgPara(b, maxW || maxImgPx) ];
     }
     if (b.t === 'table') return [ renderTable(b) ];
