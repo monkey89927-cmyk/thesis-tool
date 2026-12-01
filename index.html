@@ -114,6 +114,13 @@ textarea{width:100%;border:1px solid var(--line);border-radius:8px;padding:8px;b
   <section class="card" aria-labelledby="s2">
     <h2 id="s2"><span class="n">2</span>格式設定</h2>
     <div class="row">
+      <label for="engine">整理方式</label>
+      <select id="engine">
+        <option value="inplace">直接修改原稿（推薦，一次一個檔案，圖片、目錄、封面都保留）</option>
+        <option value="rebuild">合併重建（可合併多份檔案，但圖片與目錄可能需要手動補）</option>
+      </select>
+    </div>
+    <div class="row">
       <label for="preset">版面格式（學校範本）</label>
       <select id="preset">
         <option value="emba">靜宜大學管理碩士在職專班（2015 年版格式）</option>
@@ -222,18 +229,17 @@ textarea{width:100%;border:1px solid var(--line);border-radius:8px;padding:8px;b
   <div class="guide-in">
     <h2 id="guideTitle">操作說明</h2>
     <div class="rules">
-      <h3>先看：圖片遺失處理規則</h3>
+      <h3>先看：兩種整理方式</h3>
       <ol>
-        <li>原稿裡的 <strong>WMF、EMF 等向量圖</strong>（常見於從舊版 Word、論文軟體或圖表工具貼上的圖）網頁無法轉換，整理後這些圖會消失。PNG、JPG、GIF、BMP 圖片不受影響。</li>
-        <li>消失的圖會在原位置留下<strong>黃底紅字</strong>：「【此處原有一張圖片…請手動貼回】」。在 Word 按 Ctrl+F 搜尋「此處原有一張圖片」即可逐一找到。</li>
-        <li>最省事的做法：<strong>整理前</strong>先在原稿對該圖按右鍵→「另存成圖片」→存成 PNG，再用 PNG 取代原稿的圖，重新整理就會自動帶入。</li>
-        <li>整理完成後請看「需要你確認的項目」，會寫出有幾張圖被略過。交件前請逐頁確認圖片都在。</li>
+        <li><strong>直接修改原稿（預設，推薦）</strong>：把已經合併好的論文 .docx 傳進來，工具只調整邊界、字型、行距、標題樣式和段落格式。<strong>圖片、文字方塊、表格、註腳、封面、目錄都保留原樣</strong>，不會遺失。一次只能處理一個檔案。</li>
+        <li><strong>合併重建</strong>：要把多份檔案合併時才用。這個方式會重新產生文件，WMF、EMF 等向量圖會消失（原位置會有黃底紅字提示），文字方塊和原稿目錄也可能需要手動補回。</li>
+        <li>目錄是 Word 的欄位：用<strong>電腦版 Word</strong> 開啟後按「是」更新，或在目錄上按右鍵→更新功能變數，頁碼才會正確。手機版 WPS 不會更新頁碼。原稿裡的純文字表目錄、圖目錄不會連動，交件前請對照內文頁碼。</li>
       </ol>
     </div>
     <div class="steps">
       <h3>操作步驟</h3>
       <ol>
-        <li><strong>加入檔案</strong>：上傳各章節的 .docx，用 ↑ ↓ 調整合併順序。Canva 文件先下載成 Word 再上傳。某份檔案的標題層級和其他不同，可以個別升降一級。</li>
+        <li><strong>加入檔案</strong>：直接修改原稿只要上傳一個 .docx；要合併才上傳多份，用 ↑ ↓ 調整順序。Canva 文件先下載成 Word 再上傳。某份檔案的標題層級和其他不同，可以個別升降一級。</li>
         <li><strong>格式設定</strong>：選版面格式（學校範本）和引用格式（APA 第 6 版或第 7 版）。靜宜 EMBA 範本會自動排封面：檔案開頭有封面就直接排成規定格式，沒有就用欄位填的資料產生。</li>
         <li><strong>文獻搜尋</strong>（選填）：輸入主題找關鍵字，開啟資料庫搜尋，把找到的文獻貼進文獻庫。</li>
         <li><strong>整理文件</strong>：按下按鈕後，先看「需要你確認的項目」，包括封面是否認出、轉成全形的標點、找不到的圖表或引用、註腳，以及參考文獻的格式提示。</li>
@@ -993,17 +999,420 @@ function readCfg(){
     h: p.h, h1After: p.h1After, pnSize: p.pnSize, pnDist: p.pnDist,
     detect: $('#detect').checked, fixPunct: $('#fixPunct').checked, pb: $('#pb').checked, indent: $('#indent').checked, pn: $('#pn').checked,
     toc: $('#toc').checked, tocAfter: $('#tocAfter').checked, keepToc: $('#keepToc').checked, lof: $('#lof').checked, refs: $('#refs').checked, apa: $('#apaVer').value,
-    cover: $('#cover').checked,
+    cover: $('#cover').checked, engine: $('#engine').value,
     cv: { prog: v('cvProg'), progEn: v('cvProgEn'), titleZh: v('cvTitleZh'), titleEn: v('cvTitleEn'),
           authZh: v('cvAuthZh'), authEn: v('cvAuthEn'), advZh: v('cvAdvZh'), advEn: v('cvAdvEn'), year: v('cvYear'), month: parseInt(v('cvMonth'), 10) }
   };
 }
 function stat(n, label){ var d = el('div', {class:'stat'}); d.appendChild(el('b', null, String(n))); d.appendChild(el('span', null, label)); return d; }
 
+/* ---------- in-place engine: edit the original .docx package, keep everything else ---------- */
+var WNS = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+var PPR_ORDER = ['pStyle','keepNext','keepLines','pageBreakBefore','framePr','widowControl','numPr','suppressLineNumbers','pBdr','shd','tabs','suppressAutoHyphens','kinsoku','wordWrap','overflowPunct','topLinePunct','autoSpaceDE','autoSpaceDN','bidi','adjustRightInd','snapToGrid','spacing','ind','contextualSpacing','mirrorIndents','suppressOverlap','jc','textDirection','textAlignment','textboxTightWrap','outlineLvl','divId','cnfStyle','rPr','sectPr','pPrChange'];
+var RPR_ORDER = ['rStyle','rFonts','b','bCs','i','iCs','caps','smallCaps','strike','dstrike','outline','shadow','emboss','imprint','noProof','snapToGrid','vanish','webHidden','color','spacing','w','kern','position','sz','szCs','highlight','u','effect','bdr','shd','fitText','vertAlign','rtl','cs','em','lang','eastAsianLayout','specVanish','oMath'];
+function wKids(node, name){
+  var out = [];
+  for (var c = node.firstChild; c; c = c.nextSibling) if (c.nodeType === 1 && c.localName === name && c.namespaceURI === WNS) out.push(c);
+  return out;
+}
+function wKid(node, name){ return wKids(node, name)[0] || null; }
+function wAttr(node, name){ return node.getAttributeNS(WNS, name); }
+function wSetAttr(node, name, val){ node.setAttributeNS(WNS, 'w:' + name, String(val)); }
+function wEnsure(parent, name, order){
+  var ex = wKid(parent, name);
+  if (ex) return ex;
+  var doc = parent.ownerDocument, node = doc.createElementNS(WNS, 'w:' + name);
+  var idx = order.indexOf(name), before = null;
+  for (var c = parent.firstChild; c; c = c.nextSibling){
+    if (c.nodeType !== 1) continue;
+    var ci = order.indexOf(c.localName);
+    if (ci > idx){ before = c; break; }
+  }
+  parent.insertBefore(node, before);
+  return node;
+}
+function wRemove(parent, name){ wKids(parent, name).forEach(function(n){ parent.removeChild(n); }); }
+function pPrOf(p){ return wEnsure(p, 'pPr', ['pPr']); }
+function ensurePPr(p){
+  var ex = wKid(p, 'pPr'); if (ex) return ex;
+  var n = p.ownerDocument.createElementNS(WNS, 'w:pPr'); p.insertBefore(n, p.firstChild); return n;
+}
+function setFonts(rPr, cfg){
+  var rf = wEnsure(rPr, 'rFonts', RPR_ORDER);
+  while (rf.attributes.length) rf.removeAttributeNode(rf.attributes[0]);
+  wSetAttr(rf, 'ascii', cfg.latin); wSetAttr(rf, 'hAnsi', cfg.latin); wSetAttr(rf, 'cs', cfg.latin); wSetAttr(rf, 'eastAsia', cfg.cjk);
+}
+function setSize(rPr, halfPts){
+  wSetAttr(wEnsure(rPr, 'sz', RPR_ORDER), 'val', halfPts);
+  wSetAttr(wEnsure(rPr, 'szCs', RPR_ORDER), 'val', halfPts);
+}
+function ancestorIs(node, names){
+  for (var n = node.parentNode; n; n = n.parentNode) if (n.nodeType === 1 && n.namespaceURI === WNS && names.indexOf(n.localName) >= 0) return true;
+  return false;
+}
+function pText(p){
+  var s = '';
+  var it = p.getElementsByTagNameNS(WNS, 't');
+  for (var i = 0; i < it.length; i++) s += it[i].textContent;
+  var tabs = p.getElementsByTagNameNS(WNS, 'tab');
+  return s;
+}
+function hasEl(p, name){ return p.getElementsByTagNameNS(WNS, name).length > 0; }
+
+async function inplaceDocx(f, cfg, rep, warn){
+  var zip = await JSZip.loadAsync(f.buf.slice(0));
+  var parse = function(s){ return new DOMParser().parseFromString(s, 'application/xml'); };
+  var ser = function(d){ return new XMLSerializer().serializeToString(d); };
+  var docXml = await zip.file('word/document.xml').async('string');
+  var stylesFile = zip.file('word/styles.xml');
+  var dom = parse(docXml);
+  if (dom.getElementsByTagName('parsererror').length) throw new Error('document.xml 無法解析');
+  var sdom = stylesFile ? parse(await stylesFile.async('string')) : null;
+  var S = cfg.size, half = Math.round(S * 2);
+  var exact = cfg.lineType === 'exact';
+  var lineTw = exact ? Math.round(cfg.line * 20) : Math.round(240 * cfg.line);
+  var gapTw = Math.round(cfg.gap * (exact ? lineTw : S * 20 * 1.17 * cfg.line));
+  var indTw = Math.round(S * 40);
+  var body = dom.getElementsByTagNameNS(WNS, 'body')[0];
+
+  /* ---- styles: fonts, sizes, heading definitions ---- */
+  var styleIdByLevel = {};
+  if (sdom){
+    var sroot = sdom.documentElement;
+    var dd = wKid(sroot, 'docDefaults');
+    if (dd){
+      var rpd = wKid(dd, 'rPrDefault'), rp = rpd && wKid(rpd, 'rPr');
+      if (rp){ setFonts(rp, cfg); setSize(rp, half); }
+    }
+    wKids(sroot, 'style').forEach(function(st){
+      var rp = wKid(st, 'rPr');
+      var type = wAttr(st, 'type');
+      if (rp && wKid(rp, 'rFonts')) setFonts(rp, cfg);
+      if (type === 'paragraph' && wAttr(st, 'default') === '1'){
+        rp = rp || wEnsure(st, 'rPr', ['name','aliases','basedOn','next','link','autoRedefine','hidden','uiPriority','semiHidden','unhideWhenUsed','qFormat','locked','personal','personalCompose','personalReply','rsid','pPr','rPr','tblPr']);
+        setFonts(rp, cfg); setSize(rp, half);
+      }
+      var nm = wKid(st, 'name'), nmv = nm ? (wAttr(nm, 'val') || '').toLowerCase() : '';
+      var mm = /^heading ([1-9])$/.exec(nmv);
+      if (mm && type === 'paragraph') styleIdByLevel[mm[1]] = wAttr(st, 'styleId');
+    });
+    var STYLE_ORDER = ['name','aliases','basedOn','next','link','autoRedefine','hidden','uiPriority','semiHidden','unhideWhenUsed','qFormat','locked','personal','personalCompose','personalReply','rsid','pPr','rPr','tblPr','trPr','tcPr','tblStylePr'];
+    var normalId = null;
+    wKids(sroot, 'style').forEach(function(st){ if (wAttr(st, 'type') === 'paragraph' && wAttr(st, 'default') === '1') normalId = wAttr(st, 'styleId'); });
+    for (var lv = 1; lv <= 5; lv++){
+      var sid = styleIdByLevel[lv], st = null;
+      wKids(sroot, 'style').forEach(function(x){ if (wAttr(x, 'styleId') === sid && sid) st = x; });
+      if (!st){
+        sid = 'Heading' + lv;
+        st = sdom.createElementNS(WNS, 'w:style'); wSetAttr(st, 'type', 'paragraph'); wSetAttr(st, 'styleId', sid);
+        var n1 = sdom.createElementNS(WNS, 'w:name'); wSetAttr(n1, 'val', 'heading ' + lv); st.appendChild(n1);
+        if (normalId){ var bo = sdom.createElementNS(WNS, 'w:basedOn'); wSetAttr(bo, 'val', normalId); st.appendChild(bo);
+          var nx = sdom.createElementNS(WNS, 'w:next'); wSetAttr(nx, 'val', normalId); st.appendChild(nx); }
+        var qf = sdom.createElementNS(WNS, 'w:qFormat'); st.appendChild(qf);
+        sroot.appendChild(st);
+        styleIdByLevel[lv] = sid;
+      }
+      var pp = wEnsure(st, 'pPr', STYLE_ORDER), rp = wEnsure(st, 'rPr', STYLE_ORDER);
+      wEnsure(pp, 'keepNext', PPR_ORDER); wEnsure(pp, 'keepLines', PPR_ORDER);
+      ['numPr','ind','pageBreakBefore'].forEach(function(n){ wRemove(pp, n); });
+      var sp = wEnsure(pp, 'spacing', PPR_ORDER);
+      ['before','after','line','lineRule','beforeLines','afterLines'].forEach(function(a){ sp.removeAttributeNS(WNS, a); });
+      wSetAttr(sp, 'before', lv === 1 ? 0 : 240); wSetAttr(sp, 'after', lv === 1 ? cfg.h1After : 160);
+      wSetAttr(sp, 'line', 240); wSetAttr(sp, 'lineRule', 'auto');
+      wSetAttr(wEnsure(pp, 'jc', PPR_ORDER), 'val', lv === 1 ? 'center' : 'left');
+      wSetAttr(wEnsure(pp, 'outlineLvl', PPR_ORDER), 'val', lv - 1);
+      setFonts(rp, cfg); wEnsure(rp, 'b', RPR_ORDER); wEnsure(rp, 'bCs', RPR_ORDER);
+      wKids(rp, 'b').concat(wKids(rp, 'bCs')).forEach(function(b){ b.removeAttributeNS(WNS, 'val'); });
+      wRemove(rp, 'color'); wRemove(rp, 'i'); wRemove(rp, 'iCs');
+      setSize(rp, Math.round(cfg.h[lv - 1] * 2));
+    }
+  }
+  var styleName = {};
+  if (sdom) wKids(sdom.documentElement, 'style').forEach(function(st){ var nm = wKid(st, 'name'); styleName[wAttr(st, 'styleId')] = nm ? (wAttr(nm, 'val') || '') : ''; });
+
+  /* ---- page setup ---- */
+  var secs = dom.getElementsByTagNameNS(WNS, 'sectPr'), nSec = 0;
+  for (var i = 0; i < secs.length; i++){
+    var sp0 = secs[i];
+    if (ancestorIs(sp0, ['pPrChange', 'sectPrChange'])) continue;
+    nSec++;
+    var sz = wEnsure(sp0, 'pgSz', ['footnotePr','endnotePr','type','pgSz','pgMar']);
+    wSetAttr(sz, 'w', 11906); wSetAttr(sz, 'h', 16838); sz.removeAttributeNS(WNS, 'orient');
+    var mg = wEnsure(sp0, 'pgMar', ['footnotePr','endnotePr','type','pgSz','pgMar']);
+    wSetAttr(mg, 'top', Math.round(cfg.mT * 567)); wSetAttr(mg, 'bottom', Math.round(cfg.mB * 567));
+    wSetAttr(mg, 'left', Math.round(cfg.mL * 567)); wSetAttr(mg, 'right', Math.round(cfg.mR * 567));
+    wSetAttr(mg, 'footer', Math.round(cfg.pnDist * 567));
+    if (!mg.getAttributeNS(WNS, 'header')) wSetAttr(mg, 'header', 708);
+    if (!mg.getAttributeNS(WNS, 'gutter')) wSetAttr(mg, 'gutter', 0);
+  }
+  rep.sections = nSec;
+
+  /* ---- classify paragraphs ---- */
+  var paras = Array.prototype.slice.call(dom.getElementsByTagNameNS(WNS, 'p'));
+  var topParas = paras.filter(function(p){ return p.parentNode === body; });
+  var info = new Map();
+  var isTocStyle = function(p){
+    var ps = wKid(p, 'pPr'), s = ps && wKid(ps, 'pStyle'), id = s ? wAttr(s, 'val') : '';
+    var nm = (styleName[id] || id || '').toLowerCase();
+    return /^(toc \d|toc heading|table of contents|目錄|表格目錄|圖表目錄)/.test(nm) || /^toc/i.test(id);
+  };
+  var isTocField = function(p){
+    var ins = p.getElementsByTagNameNS(WNS, 'instrText');
+    for (var k = 0; k < ins.length; k++) if (/\b(TOC|PAGEREF)\b/.test(ins[k].textContent)) return true;
+    var hl = p.getElementsByTagNameNS(WNS, 'hyperlink');
+    for (var h = 0; h < hl.length; h++){ var an = wAttr(hl[h], 'anchor'); if (/^_Toc/.test(an)) return true; }
+    return false;
+  };
+  var norm = function(t){ return t.replace(/[\s　]+/g, ''); };
+
+  // cover range: from the top to the English date line, only when it looks like a cover
+  var coverEnd = -1, seen = false;
+  for (var c = 0; c < Math.min(topParas.length, 40); c++){
+    var tx = pText(topParas[c]).trim();
+    if (/碩士論文|master thesis/i.test(tx)) seen = true;
+    if (seen && RE_ENDATE.test(tx)){ coverEnd = c; break; }
+  }
+  var coverSet = new Set();
+  for (var c2 = 0; c2 <= coverEnd; c2++) coverSet.add(topParas[c2]);
+  rep.coverKept = coverEnd >= 0;
+
+  // static TOC regions (title paragraph + following lines that look like toc lines)
+  var tocSet = new Set(), tocTitleSet = new Set();
+  for (var a = 0; a < topParas.length; a++){
+    var tp = topParas[a], tt = norm(pText(tp));
+    if (tt && RE_TOCHEAD.test(tt) && !isTocField(tp)){
+      var b2 = a + 1, cnt = 0;
+      while (b2 < topParas.length){
+        var q = topParas[b2], qt = pText(q).trim();
+        if (!qt) break;
+        var looksLine = isTocField(q) || isTocStyle(q) || (qt.length <= 140 && (RE_TOCPAGE.test(qt) || /[.…·．]{3,}$/.test(qt)));
+        if (!looksLine) break;
+        b2++; cnt++;
+      }
+      if (cnt >= 3){ tocTitleSet.add(tp); for (var z = a + 1; z < b2; z++) tocSet.add(topParas[z]); a = b2 - 1; }
+    }
+  }
+
+  paras.forEach(function(p){
+    var kind = 'body';
+    var text = pText(p), t = text.trim();
+    if (ancestorIs(p, ['txbxContent'])) kind = 'box';
+    else if (ancestorIs(p, ['tbl'])) kind = 'cell';
+    else if (ancestorIs(p, ['sdtContent']) && (isTocField(p) || isTocStyle(p))) kind = 'toc';
+    else if (coverSet.has(p)) kind = 'cover';
+    else if (tocSet.has(p) || isTocStyle(p) || isTocField(p)) kind = 'toc';
+    else if (tocTitleSet.has(p)) kind = 'toctitle';
+    else if (!t){ kind = (hasEl(p, 'drawing') || hasEl(p, 'pict') || hasEl(p, 'object')) ? 'pic' : 'empty'; }
+    info.set(p, { kind: kind, text: t });
+  });
+
+  /* ---- headings / captions / references ---- */
+  var stats = { h: [0,0,0,0,0], cap: 0, body: 0, refs: 0, pic: 0, tbl: 0 };
+  var outline = [], inRef = false, prevTop = null;
+  var refHead = /^(參考文獻|參考資料|references|bibliography)$/i;
+  topParas.forEach(function(p){
+    var d = info.get(p); if (!d) return;
+    if (d.kind !== 'body') { return; }
+    var t = d.text, lv = cfg.detect ? guessLevel(t) : 0;
+    if (norm(t) && RE_TOCHEAD.test(norm(t))) lv = 0;
+    if (lv){ d.kind = 'h'; d.lvl = lv; }
+    else if (RE_CAP.test(t) && t.length <= 70 && !/[。]$/.test(t)) d.kind = 'cap';
+    else if (/^(資料來源|資料來源及註解|來源|Source|Note|註)\s*[：:]/i.test(t) && t.length < 400) d.kind = 'src';
+  });
+  // existing Word headings that guessLevel does not recognise are kept as they are, but they use the new style definitions
+  topParas.forEach(function(p){
+    var d = info.get(p); if (!d) return;
+    if (d.kind === 'h'){
+      if (refHead.test(norm(d.text))) inRef = true; else if (d.lvl === 1) inRef = false;
+    } else if (d.kind === 'body' && inRef && d.text.length >= 12) d.kind = 'ref';
+  });
+
+  var runPr = function(r){
+    var rp = wKid(r, 'rPr');
+    if (!rp){ rp = r.ownerDocument.createElementNS(WNS, 'w:rPr'); r.insertBefore(rp, r.firstChild); }
+    return rp;
+  };
+  var allRuns = function(p){ return Array.prototype.slice.call(p.getElementsByTagNameNS(WNS, 'r')); };
+
+  // fonts everywhere (document body, text boxes, tables, cover)
+  Array.prototype.slice.call(dom.getElementsByTagNameNS(WNS, 'r')).forEach(function(r){
+    var rp = wKid(r, 'rPr');
+    if (rp && wKid(rp, 'rFonts')) setFonts(rp, cfg);
+  });
+  // paragraph-mark run properties
+  Array.prototype.slice.call(dom.getElementsByTagNameNS(WNS, 'pPr')).forEach(function(pp){ var rp = wKid(pp, 'rPr'); if (rp && wKid(rp, 'rFonts')) setFonts(rp, cfg); });
+
+  var changed = 0, firstH1 = true;
+  var prevIsBreak = function(p){
+    var s = p.previousSibling;
+    while (s && s.nodeType !== 1) s = s.previousSibling;
+    if (!s || s.localName !== 'p') return false;
+    var brs = s.getElementsByTagNameNS(WNS, 'br');
+    for (var i = 0; i < brs.length; i++) if (wAttr(brs[i], 'type') === 'page') return true;
+    var ppr = wKid(s, 'pPr');
+    return !!(ppr && wKid(ppr, 'sectPr'));
+  };
+
+  topParas.forEach(function(p){
+    var d = info.get(p); if (!d) return;
+    var kind = d.kind, ppr;
+    if (kind === 'h'){
+      ppr = ensurePPr(p);
+      wSetAttr(wEnsure(ppr, 'pStyle', PPR_ORDER), 'val', styleIdByLevel[d.lvl] || ('Heading' + d.lvl));
+      ['spacing','ind','jc','numPr'].forEach(function(n){ wRemove(ppr, n); });
+      wRemove(ppr, 'pageBreakBefore');
+      var isChapter = d.lvl === 1 && /^第\s*[一二三四五六七八九十百零〇\d]+\s*章/.test(d.text);
+      if (cfg.pb && isChapter && !prevIsBreak(p) && !firstH1) wEnsure(ppr, 'pageBreakBefore', PPR_ORDER);
+      if (d.lvl === 1) firstH1 = false;
+      allRuns(p).forEach(function(r){
+        var rp = wKid(r, 'rPr'); if (!rp) return;
+        ['sz','szCs','b','bCs','i','iCs','color','u','highlight'].forEach(function(n){ wRemove(rp, n); });
+      });
+      stats.h[d.lvl - 1]++; outline.push({ lvl: d.lvl, t: d.text }); changed++;
+    } else if (kind === 'cap' || kind === 'src'){
+      ppr = ensurePPr(p);
+      ['ind','jc','spacing'].forEach(function(n){ wRemove(ppr, n); });
+      var spc = wEnsure(ppr, 'spacing', PPR_ORDER); wSetAttr(spc, 'line', 240); wSetAttr(spc, 'lineRule', 'auto'); wSetAttr(spc, 'before', 60); wSetAttr(spc, 'after', 60);
+      if (kind === 'cap'){
+        wEnsure(ppr, 'keepNext', PPR_ORDER);
+        wSetAttr(wEnsure(ppr, 'jc', PPR_ORDER), 'val', 'center');
+        stats.cap++;
+      } else wSetAttr(wEnsure(ppr, 'jc', PPR_ORDER), 'val', 'left');
+      var csz = kind === 'src' ? Math.round(Math.min(S, 12) * 2) : half;
+      allRuns(p).forEach(function(r){ setSize(runPr(r), csz); });
+      changed++;
+    } else if (kind === 'pic'){
+      ppr = ensurePPr(p);
+      ['ind','jc','spacing'].forEach(function(n){ wRemove(ppr, n); });
+      var sp2 = wEnsure(ppr, 'spacing', PPR_ORDER); wSetAttr(sp2, 'line', 240); wSetAttr(sp2, 'lineRule', 'auto'); wSetAttr(sp2, 'before', 120); wSetAttr(sp2, 'after', 60);
+      wSetAttr(wEnsure(ppr, 'jc', PPR_ORDER), 'val', 'center');
+      wEnsure(ppr, 'keepNext', PPR_ORDER);
+      stats.pic++; changed++;
+    } else if (kind === 'ref' || kind === 'body'){
+      var long = d.text.length >= 30 || /[。！？；]/.test(d.text);
+      var hasPic = hasEl(p, 'drawing') || hasEl(p, 'pict');
+      var isKeyword = /^(關鍵字|關鍵詞|keywords?)/i.test(d.text);
+      ppr = ensurePPr(p);
+      var inList = !!wKid(ppr, 'numPr');
+      if (!long && !hasPic){ return; }
+      wRemove(ppr, 'spacing');
+      var sp3 = wEnsure(ppr, 'spacing', PPR_ORDER);
+      if (hasPic){ wSetAttr(sp3, 'line', 240); wSetAttr(sp3, 'lineRule', 'auto'); }
+      else { wSetAttr(sp3, 'line', lineTw); wSetAttr(sp3, 'lineRule', exact ? 'exact' : 'auto'); if (gapTw) wSetAttr(sp3, 'before', gapTw); wSetAttr(sp3, 'after', 0); }
+      if (kind === 'ref'){
+        wRemove(ppr, 'ind'); wRemove(ppr, 'jc');
+        var ind = wEnsure(ppr, 'ind', PPR_ORDER); wSetAttr(ind, 'left', indTw); wSetAttr(ind, 'hanging', indTw);
+        wSetAttr(wEnsure(ppr, 'jc', PPR_ORDER), 'val', 'left');
+        stats.refs++;
+      } else if (!inList && !isKeyword){
+        wRemove(ppr, 'ind'); wRemove(ppr, 'jc');
+        if (cfg.indent && !hasPic){ var ind2 = wEnsure(ppr, 'ind', PPR_ORDER); wSetAttr(ind2, 'firstLine', indTw); }
+        wSetAttr(wEnsure(ppr, 'jc', PPR_ORDER), 'val', 'both');
+      }
+      if (!hasPic) allRuns(p).forEach(function(r){ if (!ancestorIs(r, ['txbxContent'])) setSize(runPr(r), half); });
+      stats.body++; changed++;
+    } else if (kind === 'cell'){
+      /* table text: fonts only */
+    }
+  });
+  stats.tbl = dom.getElementsByTagNameNS(WNS, 'tbl').length;
+
+  /* ---- punctuation ---- */
+  if (cfg.fixPunct){
+    var blocks = [], map = [];
+    paras.forEach(function(p){
+      var d = info.get(p); if (!d || d.kind === 'toc' || d.kind === 'toctitle' || d.kind === 'cover' || d.kind === 'box') return;
+      var runs = [], nodes = p.getElementsByTagNameNS(WNS, 't');
+      for (var k = 0; k < nodes.length; k++){
+        if (ancestorIs(nodes[k], ['txbxContent']) && !ancestorIs(p, ['txbxContent'])) continue;
+        var ro = { text: nodes[k].textContent }; runs.push(ro); map.push([nodes[k], ro]);
+      }
+      if (runs.length) blocks.push({ t: 'p', runs: runs });
+    });
+    fixPunct(blocks, rep);
+    map.forEach(function(m){ if (m[0].textContent !== m[1].text){ m[0].textContent = m[1].text; m[0].setAttributeNS('http://www.w3.org/XML/1998/namespace', 'xml:space', 'preserve'); } });
+  }
+
+  /* ---- footnotes / headers / footers: fonts ---- */
+  var others = Object.keys(zip.files).filter(function(n){ return /^word\/(footnotes|endnotes|header\d*|footer\d*)\.xml$/.test(n); });
+  for (var o = 0; o < others.length; o++){
+    var xd = parse(await zip.file(others[o]).async('string'));
+    Array.prototype.slice.call(xd.getElementsByTagNameNS(WNS, 'rFonts')).forEach(function(rf){ setFonts(rf.parentNode, cfg); });
+    zip.file(others[o], ser(xd));
+  }
+
+  /* ---- settings: ask Word to refresh fields ---- */
+  var setF = zip.file('word/settings.xml');
+  if (setF){
+    var setDom = parse(await setF.async('string')), sr = setDom.documentElement;
+    if (!wKid(sr, 'updateFields')){
+      var uf = setDom.createElementNS(WNS, 'w:updateFields'); wSetAttr(uf, 'val', 'true');
+      var SET_ORDER = ['writeProtection','view','zoom','removePersonalInformation','removeDateAndTime','doNotDisplayPageBoundaries','displayBackgroundShape','printPostScriptOverText','printFractionalCharacterWidth','printFormsData','embedTrueTypeFonts','embedSystemFonts','saveSubsetFonts','saveFormsData','mirrorMargins','alignBordersAndEdges','bordersDoNotSurroundHeader','bordersDoNotSurroundFooter','gutterAtTop','hideSpellingErrors','hideGrammaticalErrors','activeWritingStyle','proofState','formsDesign','attachedTemplate','linkStyles','stylePaneFormatFilter','stylePaneSortMethod','documentType','mailMerge','revisionView','trackRevisions','doNotTrackMoves','doNotTrackFormatting','documentProtection','autoFormatOverride','styleLockTheme','styleLockQFSet','defaultTabStop','autoHyphenation','consecutiveHyphenLimit','hyphenationZone','doNotHyphenateCaps','showEnvelope','summaryLength','clickAndTypeStyle','defaultTableStyle','evenAndOddHeaders','bookFoldRevPrinting','bookFoldPrinting','bookFoldPrintingSheets','drawingGridHorizontalSpacing','drawingGridVerticalSpacing','displayHorizontalDrawingGridEvery','displayVerticalDrawingGridEvery','doNotUseMarginsForDrawingGridOrigin','drawingGridHorizontalOrigin','drawingGridVerticalOrigin','doNotShadeFormData','noPunctuationKerning','characterSpacingControl','printTwoOnOne','strictFirstAndLastChars','noLineBreaksAfter','noLineBreaksBefore','savePreviewPicture','doNotValidateAgainstSchema','saveInvalidXml','ignoreMixedContent','alwaysShowPlaceholderText','doNotDemarcateInvalidXml','saveXmlDataOnly','useXSLTWhenSaving','saveThroughXslt','showXMLTags','alwaysMergeEmptyNamespace','updateFields'];
+      var ui = SET_ORDER.indexOf('updateFields'), bef = null;
+      for (var sc = sr.firstChild; sc; sc = sc.nextSibling){ if (sc.nodeType !== 1) continue; if (SET_ORDER.indexOf(sc.localName) > ui){ bef = sc; break; } }
+      sr.insertBefore(uf, bef);
+    }
+    zip.file('word/settings.xml', ser(setDom));
+  }
+
+  zip.file('word/document.xml', ser(dom));
+  if (sdom) zip.file('word/styles.xml', ser(sdom));
+  var blob = await zip.generateAsync({ type: 'blob', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', compression: 'DEFLATE' });
+
+  /* ---- report numbers ---- */
+  rep.stats = stats; rep.outline = outline; rep.changed = changed;
+  rep.drawings = dom.getElementsByTagNameNS('http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing', 'inline').length + dom.getElementsByTagNameNS('http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing', 'anchor').length;
+  rep.boxes = dom.getElementsByTagNameNS(WNS, 'txbxContent').length;
+  rep.tocFields = 0;
+  var its = dom.getElementsByTagNameNS(WNS, 'instrText');
+  for (var q2 = 0; q2 < its.length; q2++) if (/^\s*TOC\b/.test(its[q2].textContent)) rep.tocFields++;
+  rep.staticToc = tocSet.size;
+  rep.refHeadFound = inRef || stats.refs > 0;
+  return blob;
+}
+
+async function runInplace(cfg){
+  var btn = $('#run'), rep = {}, warn = [];
+  try {
+    if (typeof JSZip === 'undefined'){ setStatus('處理元件載入失敗，請重新整理頁面後再試。', true); return; }
+    if (state.files.length !== 1){ setStatus('「直接修改原稿」一次只處理一個檔案。要合併多份請在格式設定改選「合併重建」。', true); return; }
+    setStatus('整理中…');
+    state.blob = await inplaceDocx(state.files[0], cfg, rep, warn);
+
+    var st = $('#stats'); st.textContent = '';
+    var s = rep.stats, nh = s.h.reduce(function(a, b){ return a + b; }, 0);
+    st.appendChild(stat(s.h[0], '章（第 1 層標題）'));
+    st.appendChild(stat(nh - s.h[0], '節與小節'));
+    st.appendChild(stat(s.cap, '圖表說明'));
+    st.appendChild(stat(rep.drawings + ' / ' + s.tbl, '圖片 / 表格（原樣保留）'));
+    st.appendChild(stat(s.refs, '參考文獻條目'));
+
+    var is = $('#issues'); is.textContent = '';
+    var any = false, addI = function(t, w){ any = true; is.appendChild(el('li', w ? {class:'w'} : null, t)); };
+    addI('這份是直接修改原稿：圖片、文字方塊、表格、註腳、封面和目錄都保留原樣，只調整邊界、字型、行距、標題樣式和段落格式。');
+    if (rep.coverKept) addI('檔案開頭的封面只換字型，版面沒有動。');
+    if (rep.tocFields) addI('目錄是 Word 的欄位，開啟時請按「是」更新（或在目錄上按右鍵→更新功能變數），頁碼才會對。手機版 WPS 不會更新，請用電腦版 Word。', true);
+    if (rep.staticToc) addI('表目錄、圖目錄是你原稿裡的純文字（共 ' + rep.staticToc + ' 行），頁碼沒有連動，版面改變後可能對不上，交件前請對照內文確認。', true);
+    if (!rep.refHeadFound) addI('找不到「參考文獻」標題，參考文獻沒有套用凸排。', true);
+    if (cfg.fixPunct && rep.punct) addI('已把 ' + rep.punct + ' 處中文後面的半形標點轉成全形。');
+    if (s.h[0] + s.h[1] === 0) addI('沒有判斷出任何標題。請確認有勾選「依文字判斷標題」。', true);
+    $('#outline').textContent = '';
+    rep.outline.slice(0, 120).forEach(function(h){ var t = h.t; if (t.length > 46) t = t.slice(0, 46) + '…'; $('#outline').appendChild(el('li', {class: 'l' + h.lvl}, t)); });
+    $('#dlStatus').textContent = '';
+    $('#refOut').value = ''; $('#copyStatus').textContent = '';
+    $('#report').classList.remove('hidden');
+    setStatus('完成。');
+    $('#report').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  } catch (e){
+    setStatus('整理失敗：' + (e && e.message ? e.message : e), true);
+  } finally { btn.disabled = state.files.length === 0; }
+}
+
 async function run(){
   if (typeof mammoth === 'undefined' || typeof docx === 'undefined'){ setStatus('處理元件載入失敗，請重新整理頁面後再試。', true); return; }
   var btn = $('#run'); btn.disabled = true; $('#report').classList.add('hidden'); state.blob = null;
   var cfg = readCfg(), warn = [], all = [], rep = {};
+  if (cfg.engine === 'inplace'){ await runInplace(cfg); return; }
   FN.seq = 0; FN.store = {};
   try {
     for (var i = 0; i < state.files.length; i++){
