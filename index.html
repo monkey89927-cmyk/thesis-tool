@@ -244,6 +244,7 @@ textarea{width:100%;border:1px solid var(--line);border-radius:8px;padding:8px;b
   </div>
 </dialog>
 <script src="https://cdn.jsdelivr.net/npm/mammoth@1.8.0/mammoth.browser.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/docx@8.5.0/build/index.umd.js"></script>
 <script>
 (function(){
@@ -520,6 +521,24 @@ function coverGroup(t, i){
   return 1;
 }
 
+/* ---------- remove the original static table of contents ---------- */
+var RE_TOCHEAD = /^(目次|目錄|表目錄|圖目錄|表次|圖次|圖表目錄|table of contents|list of tables|list of figures|contents)$/i;
+var RE_TOCLINE = /^.{1,120}?(\t|\s{2,}|[.…·．]{2,}|\s)[\divxlcIVXLC]{1,5}$/;
+function stripStaticToc(all){
+  var removed = 0, i = 0;
+  while (i < all.length){
+    var b = all[i];
+    var t = (b.t === 'p' || b.t === 'h') ? plain(b.runs).replace(/[\s\u3000]+/g, '') : null;
+    if (t && RE_TOCHEAD.test(t)){
+      var j = i + 1;
+      while (j < all.length && (all[j].t === 'p' || all[j].t === 'li') && RE_TOCLINE.test(plain(all[j].runs).trim()) && plain(all[j].runs).length < 140) j++;
+      if (j - i - 1 >= 3){ all.splice(i, j - i); removed += j - i; continue; }
+    }
+    i++;
+  }
+  return removed;
+}
+
 /* ---------- punctuation and figure references ---------- */
 var PMAP = { ',':'，', ';':'；', ':':'：', '!':'！', '?':'？' };
 function isCjk(ch){ return /[\u4e00-\u9fff\u3400-\u4dbf]/.test(ch || ''); }
@@ -675,6 +694,33 @@ async function resolveImages(all, warn){
   }
   if (skipped) warn.push(skipped + ' 張圖片是 WMF/EMF 等向量圖，網頁無法轉換；已在原位置標上黃底紅字提示，請在成品中搜尋「此處原有一張圖片」手動貼回（小技巧：在原稿 Word 對圖片按右鍵→另存成圖片→存成 PNG，再貼回）。');
   return list.length - skipped;
+}
+
+async function prefillToc(blob, all, cfg){
+  var zip = await JSZip.loadAsync(await blob.arrayBuffer());
+  var xml = await zip.file('word/document.xml').async('string');
+  var textW = 11906 - Math.round(cfg.mL * 567) - Math.round(cfg.mR * 567);
+  var esc = function(t){ return t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); };
+  var heads = [], tabs = [], figs = [];
+  all.forEach(function(b){
+    if (b.t === 'h' && b.lvl <= 3) heads.push({ lvl: b.lvl, t: plain(b.runs).replace(/\s+/g, ' ').trim() });
+    if (b.t === 'cap'){
+      var line = b.label + ' ' + b.num + (b.title ? '　' + b.title : '');
+      if (b.label === '表' || b.label === 'Table') tabs.push({ lvl: 1, t: line }); else figs.push({ lvl: 1, t: line });
+    }
+  });
+  var mk = function(list){
+    return list.map(function(e){
+      return '<w:p><w:pPr><w:tabs><w:tab w:val="right" w:leader="dot" w:pos="' + textW + '"/></w:tabs><w:spacing w:before="60" w:after="60"/><w:ind w:left="' + (e.lvl - 1) * 480 + '"/></w:pPr><w:r><w:t xml:space="preserve">' + esc(e.t) + '</w:t></w:r></w:p>';
+    }).join('');
+  };
+  var re = /(<w:instrText[^>]*>(TOC[^<]*)<\/w:instrText><w:fldChar w:fldCharType="separate"\/><\/w:r><\/w:p>)(<w:p><w:r><w:fldChar w:fldCharType="end"\/>)/g;
+  xml = xml.replace(re, function(m, a, instr, c){
+    var list = /TableCaption/.test(instr) ? tabs : /FigureCaption/.test(instr) ? figs : heads;
+    return a + mk(list) + c;
+  });
+  zip.file('word/document.xml', xml);
+  return zip.generateAsync({ type: 'blob', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', compression: 'DEFLATE' });
 }
 
 function buildDoc(all, cfg, rep){
@@ -928,6 +974,7 @@ async function run(){
     setStatus('整理標題、圖表與參考文獻…');
     if (cfg.cover){ cfg.coverBlocks = takeCover(all, true); rep.coverFound = !!cfg.coverBlocks; }
     else if (takeCover(all, false)) rep.coverHint = true;
+    if (cfg.toc){ var rmToc = stripStaticToc(all); if (rmToc) warn.push('原稿中舊的目錄／圖表目錄（共 ' + rmToc + ' 行）已移除，改由工具重新產生。'); }
     if (cfg.fixPunct) fixPunct(all, rep);
     if (cfg.detect) detectHeadings(all);
     detectCaptions(all);
@@ -941,6 +988,9 @@ async function run(){
     setStatus('產生 Word 檔…');
     var doc = buildDoc(all, cfg, rep);
     state.blob = await docx.Packer.toBlob(doc);
+    if (cfg.toc && window.JSZip){
+      try { state.blob = await prefillToc(state.blob, all, cfg); } catch (e){ /* keep the plain file */ }
+    }
 
     var counts = [0,0,0,0,0,0];
     all.forEach(function(b){ if (b.t === 'h') counts[b.lvl-1]++; });
