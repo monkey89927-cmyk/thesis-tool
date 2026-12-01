@@ -157,7 +157,7 @@ textarea{width:100%;border:1px solid var(--line);border-radius:8px;padding:8px;b
     </div>
     <div class="checks" style="margin-bottom:12px"><label><input type="checkbox" id="refs" checked>合併各檔的參考文獻、排序，並檢查內文引用</label></div>
     <h3 style="margin-top:16px">封面與標題頁（選填）</h3>
-    <div class="checks" style="margin-bottom:12px"><label><input type="checkbox" id="cover">在最前面加入封面、空白頁、標題頁</label></div>
+    <div class="checks" style="margin-bottom:12px"><label><input type="checkbox" id="cover">在最前面加入封面、空白頁、標題頁（檔案開頭已有封面時，直接排成規定格式）</label></div>
     <div class="grid">
       <div><label for="cvProg">校系專班</label><input type="text" id="cvProg" value="靜宜大學管理碩士在職專班"></div>
       <div><label for="cvProgEn">英文專班名稱</label><input type="text" id="cvProgEn" value="Executive Master Program of Business Administration, Providence University"></div>
@@ -257,7 +257,7 @@ function el(tag, props, text){
 }
 
 var PRESETS = {
-  emba: { cjk:'標楷體', latin:'Times New Roman', size:13, lineType:'exact', line:24, gap:0.5, mT:4, mB:3, mL:3, mR:2.5,
+  emba: { cover:true, cjk:'標楷體', latin:'Times New Roman', size:13, lineType:'exact', line:24, gap:0.5, mT:4, mB:3, mL:3, mR:2.5,
           h:[24,20,16,13,13,13], h1After:480, pnSize:13, pnDist:1.5,
           note:'依 2015 年 4 月版格式：邊界上 4、下 3、左 3、右 2.5 公分，固定行高 24pt，段落前距 0.5 列，章 24 號、節 20 號、壹、16 號、一、與（一）13 號，頁碼 Times New Roman 13 號置中、距下緣 1.5 公分。說明文件沒有寫內文字級，先用 13 號，請對照確認。表在上、圖在下請自己排好，工具不會移動。' },
   tw:   { cjk:'標楷體', latin:'Times New Roman', size:12, lineType:'multiple', line:1.5, gap:0, mT:2.54, mB:2.54, mL:3.17, mR:3.17,
@@ -271,6 +271,7 @@ function applyPreset(k){
   var p = PRESETS[k];
   ['cjk','latin','size','lineType','line','gap','mT','mB','mL','mR'].forEach(function(id){ $('#'+id).value = p[id]; });
   $('#presetNote').textContent = p.note || '';
+  $('#cover').checked = !!p.cover;
 }
 applyPreset('emba');
 var APA_NOTES = {
@@ -493,6 +494,37 @@ function detectCaptions(all){
     var lab = m[1], label = /^fig/i.test(lab) ? 'Figure' : /^table/i.test(lab) ? 'Table' : lab;
     b.t = 'cap'; b.label = label; b.num = m[2].replace(/\s+/g, ''); b.title = (m[3] || '').trim();
   });
+}
+
+/* ---------- cover detection ---------- */
+var RE_ENDATE = /^(January|February|March|April|May|June|July|August|September|October|November|December)\.?\s*,?\s*\d{4}$/i;
+function takeCover(all, remove){
+  var lim = Math.min(all.length, 30), end = -1, seen = false;
+  for (var i = 0; i < lim; i++){
+    var b = all[i];
+    if (b.t !== 'p') break;
+    var t = plain(b.runs).trim();
+    if (/碩士論文|master thesis/i.test(t)) seen = true;
+    if (seen && RE_ENDATE.test(t)){ end = i; break; }
+  }
+  if (end < 0) return null;
+  var blocks = all.slice(0, end + 1);
+  if (remove) all.splice(0, end + 1);
+  return blocks;
+}
+function coverStyle(t, i){
+  if (/^碩士論文$/.test(t)) return { pt: 28, bold: true, after: 160 };
+  if (/^master thesis$/i.test(t)) return { pt: 20, bold: true, after: 900 };
+  if (/^(EMBA Program|Executive Master)/i.test(t)) return { pt: 14, bold: false, after: 160 };
+  if (/^研究生/.test(t)) return { pt: 16, bold: false, after: 160 };
+  if (/^graduate student/i.test(t)) return { pt: 14, bold: false, after: 420 };
+  if (/^指導教授/.test(t)) return { pt: 16, bold: false, after: 160 };
+  if (/^advisor/i.test(t)) return { pt: 14, bold: false, after: 1000 };
+  if (/^中華民國/.test(t)) return { pt: 16, bold: false, after: 160 };
+  if (RE_ENDATE.test(t)) return { pt: 14, bold: false, after: 0 };
+  if (i === 0) return { pt: 22, bold: true, after: 160 };
+  if (/[\u4e00-\u9fff]/.test(t)) return { pt: 20, bold: true, after: 160 };
+  return { pt: 16, bold: true, after: 1400 };
 }
 
 /* ---------- punctuation and figure references ---------- */
@@ -783,7 +815,16 @@ function buildDoc(all, cfg, rep){
     var enDate = (cv.month >= 1 && cv.month <= 12 && /^\d+$/.test(cv.year)) ? MONTHS[cv.month-1] + ', ' + (parseInt(cv.year, 10) + 1911) : '英文月 西元年';
     var line = function(text, pt, bold, after){ return new D.Paragraph({ alignment: D.AlignmentType.CENTER, spacing: { line: 240, lineRule: D.LineRuleType.AUTO, before: 0, after: after },
       children: [ new D.TextRun({ text: text, size: pt * 2, bold: !!bold }) ] }); };
-    var coverPage = function(){ return [
+    var coverPage = cfg.coverBlocks ? function(){
+      var out = [];
+      cfg.coverBlocks.forEach(function(b, i){
+        var t = plain(b.runs).replace(/\s+/g, ' ').trim().replace(/(Student|Advisor)\s*:\s*/i, '$1: ');
+        if (!t) return;
+        var c = coverStyle(t, out.length);
+        out.push(line(t, c.pt, c.bold, c.after));
+      });
+      return out;
+    } : function(){ return [
       line(ph(cv.prog, '靜宜大學管理碩士在職專班'), 22, true, 160),
       line('碩士論文', 28, true, 160),
       line(ph(cv.progEn, 'Executive Master Program of Business Administration, Providence University'), 14, false, 160),
@@ -868,6 +909,8 @@ async function run(){
     }
     if (!all.length) throw new Error('沒有讀到任何內容。');
     setStatus('整理標題、圖表與參考文獻…');
+    if (cfg.cover){ cfg.coverBlocks = takeCover(all, true); rep.coverFound = !!cfg.coverBlocks; }
+    else if (takeCover(all, false)) rep.coverHint = true;
     if (cfg.fixPunct) fixPunct(all, rep);
     if (cfg.detect) detectHeadings(all);
     detectCaptions(all);
@@ -908,6 +951,9 @@ async function run(){
         addI('引用檢查只比對第一作者和年份，多位作者或特殊寫法可能誤判，請當成提示使用。');
       }
     }
+    if (rep.coverFound) addI('已把檔案開頭的封面排成規定格式，並加入空白頁與標題頁。封面不加頁碼。');
+    if (rep.coverHint) addI('檔案開頭有封面，但沒有勾選「封面與標題頁」，所以封面被當成一般內文。請勾選後重新整理。', true);
+    if (cfg.cover && !rep.coverFound) addI('檔案開頭沒有找到封面，改用上面欄位產生封面。欄位沒填的地方會顯示範本的 ○○○。', true);
     if (cfg.fixPunct && rep.punct) addI('已把 ' + rep.punct + ' 處中文後面的半形標點轉成全形。');
     var nfn = Object.keys(FN.store).length;
     if (nfn) addI('保留 ' + nfn + ' 則註腳，10 號字。編號從頭連續，沒有依章重新編號，需要的話請在 Word 內調整。');
