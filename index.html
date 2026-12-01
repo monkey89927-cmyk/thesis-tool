@@ -267,7 +267,7 @@ function el(tag, props, text){
 var PRESETS = {
   emba: { cover:true, cjk:'標楷體', latin:'Times New Roman', size:13, lineType:'exact', line:24, gap:0.5, mT:4, mB:3, mL:3, mR:2.5,
           h:[24,20,16,13,13,13], h1After:480, pnSize:13, pnDist:1.5,
-          note:'依 2015 年 4 月版格式：邊界上 4、下 3、左 3、右 2.5 公分，固定行高 24pt，段落前距 0.5 列，章 24 號、節 20 號、壹、16 號、一、與（一）13 號，頁碼 Times New Roman 13 號置中、距下緣 1.5 公分。說明文件沒有寫內文字級，先用 13 號，請對照確認。表在上、圖在下請自己排好，工具不會移動。' },
+          note:'依 2015 年 4 月版格式：邊界上 4、下 3、左 3、右 2.5 公分，固定行高 24pt，段落前距 0.5 列，章 24 號、節 20 號、壹、16 號、一、與（一）13 號，頁碼 Times New Roman 13 號置中、距下緣 1.5 公分。說明文件沒有寫內文字級，先用 13 號，請對照確認。段落間距 0.5 列放在段後。表標題在表上方、圖標題在圖下方，請自己排好，工具不會移動。' },
   tw:   { cjk:'標楷體', latin:'Times New Roman', size:12, lineType:'multiple', line:1.5, gap:0, mT:2.54, mB:2.54, mL:3.17, mR:3.17,
           h:[18,16,14,12,12,12], h1After:240, pnSize:12, pnDist:1.25, note:'' }
 };
@@ -1117,7 +1117,8 @@ async function inplaceDocx(f, cfg, rep, warn){
       ['numPr','ind','pageBreakBefore'].forEach(function(n){ wRemove(pp, n); });
       var sp = wEnsure(pp, 'spacing', PPR_ORDER);
       ['before','after','line','lineRule','beforeLines','afterLines'].forEach(function(a){ sp.removeAttributeNS(WNS, a); });
-      wSetAttr(sp, 'before', lv === 1 ? 0 : 240); wSetAttr(sp, 'after', lv === 1 ? cfg.h1After : 160);
+      var HSP = { 1: [0, cfg.h1After], 2: [240, 240], 3: [120, 120], 4: [0, 240], 5: [0, 240] };
+      wSetAttr(sp, 'before', HSP[lv][0]); wSetAttr(sp, 'after', HSP[lv][1]);
       wSetAttr(sp, 'line', 240); wSetAttr(sp, 'lineRule', 'auto');
       wSetAttr(wEnsure(pp, 'jc', PPR_ORDER), 'val', lv === 1 ? 'center' : 'left');
       wSetAttr(wEnsure(pp, 'outlineLvl', PPR_ORDER), 'val', lv - 1);
@@ -1224,7 +1225,8 @@ async function inplaceDocx(f, cfg, rep, warn){
     var d = info.get(p); if (!d) return;
     if (d.kind === 'h'){
       if (refHead.test(norm(d.text))) inRef = true; else if (d.lvl === 1) inRef = false;
-    } else if (d.kind === 'body' && inRef && d.text.length >= 12) d.kind = 'ref';
+    } else if (d.kind === 'body' && inRef && /^(中文|西文|英文|外文)(部[份分])?(文獻)?$/.test(norm(d.text))) d.kind = 'refhead';
+    else if (d.kind === 'body' && inRef && d.text.length >= 12) d.kind = 'ref';
   });
 
   var runPr = function(r){
@@ -1261,7 +1263,7 @@ async function inplaceDocx(f, cfg, rep, warn){
       wSetAttr(wEnsure(ppr, 'pStyle', PPR_ORDER), 'val', styleIdByLevel[d.lvl] || ('Heading' + d.lvl));
       ['spacing','ind','jc','numPr'].forEach(function(n){ wRemove(ppr, n); });
       wRemove(ppr, 'pageBreakBefore');
-      var isChapter = d.lvl === 1 && /^第\s*[一二三四五六七八九十百零〇\d]+\s*章/.test(d.text);
+      var isChapter = d.lvl === 1 && (/^第\s*[一二三四五六七八九十百零〇\d]+\s*章/.test(d.text) || refHead.test(norm(d.text)) || /^(附錄|appendix)/i.test(d.text));
       if (cfg.pb && isChapter && !prevIsBreak(p) && !firstH1) wEnsure(ppr, 'pageBreakBefore', PPR_ORDER);
       if (d.lvl === 1) firstH1 = false;
       allRuns(p).forEach(function(r){
@@ -1272,14 +1274,21 @@ async function inplaceDocx(f, cfg, rep, warn){
     } else if (kind === 'cap' || kind === 'src'){
       ppr = ensurePPr(p);
       ['ind','jc','spacing'].forEach(function(n){ wRemove(ppr, n); });
-      var spc = wEnsure(ppr, 'spacing', PPR_ORDER); wSetAttr(spc, 'line', 240); wSetAttr(spc, 'lineRule', 'auto'); wSetAttr(spc, 'before', 60); wSetAttr(spc, 'after', 60);
+      var spc = wEnsure(ppr, 'spacing', PPR_ORDER); wSetAttr(spc, 'line', 240); wSetAttr(spc, 'lineRule', 'auto'); wSetAttr(spc, 'before', kind === 'src' ? 60 : 120); wSetAttr(spc, 'after', kind === 'src' ? 240 : 120);
       if (kind === 'cap'){
         wEnsure(ppr, 'keepNext', PPR_ORDER);
         wSetAttr(wEnsure(ppr, 'jc', PPR_ORDER), 'val', 'center');
         stats.cap++;
       } else wSetAttr(wEnsure(ppr, 'jc', PPR_ORDER), 'val', 'left');
       var csz = kind === 'src' ? Math.round(Math.min(S, 12) * 2) : half;
-      allRuns(p).forEach(function(r){ setSize(runPr(r), csz); });
+      allRuns(p).forEach(function(r){ var rp = runPr(r); setSize(rp, csz); if (kind === 'cap'){ var bb = wEnsure(rp, 'b', RPR_ORDER); bb.removeAttributeNS(WNS, 'val'); var bc = wEnsure(rp, 'bCs', RPR_ORDER); bc.removeAttributeNS(WNS, 'val'); } });
+      changed++;
+    } else if (kind === 'refhead'){
+      ppr = ensurePPr(p);
+      ['ind','jc','spacing'].forEach(function(n){ wRemove(ppr, n); });
+      var sph = wEnsure(ppr, 'spacing', PPR_ORDER); wSetAttr(sph, 'before', 240); wSetAttr(sph, 'after', 120); wSetAttr(sph, 'line', 240); wSetAttr(sph, 'lineRule', 'auto');
+      wSetAttr(wEnsure(ppr, 'jc', PPR_ORDER), 'val', 'left'); wEnsure(ppr, 'keepNext', PPR_ORDER);
+      allRuns(p).forEach(function(r){ var rp = runPr(r); setSize(rp, 28); var bb = wEnsure(rp, 'b', RPR_ORDER); bb.removeAttributeNS(WNS, 'val'); var bc = wEnsure(rp, 'bCs', RPR_ORDER); bc.removeAttributeNS(WNS, 'val'); });
       changed++;
     } else if (kind === 'pic'){
       ppr = ensurePPr(p);
@@ -1298,8 +1307,9 @@ async function inplaceDocx(f, cfg, rep, warn){
       wRemove(ppr, 'spacing');
       var sp3 = wEnsure(ppr, 'spacing', PPR_ORDER);
       if (hasPic){ wSetAttr(sp3, 'line', 240); wSetAttr(sp3, 'lineRule', 'auto'); }
-      else { wSetAttr(sp3, 'line', lineTw); wSetAttr(sp3, 'lineRule', exact ? 'exact' : 'auto'); if (gapTw) wSetAttr(sp3, 'before', gapTw); wSetAttr(sp3, 'after', 0); }
+      else { wSetAttr(sp3, 'line', lineTw); wSetAttr(sp3, 'lineRule', exact ? 'exact' : 'auto'); wSetAttr(sp3, 'before', 0); wSetAttr(sp3, 'after', kind === 'ref' ? 120 : gapTw); }
       if (kind === 'ref'){
+        wRemove(ppr, 'numPr'); inList = false;
         wRemove(ppr, 'ind'); wRemove(ppr, 'jc');
         var ind = wEnsure(ppr, 'ind', PPR_ORDER); wSetAttr(ind, 'left', indTw); wSetAttr(ind, 'hanging', indTw);
         wSetAttr(wEnsure(ppr, 'jc', PPR_ORDER), 'val', 'left');
@@ -1312,10 +1322,22 @@ async function inplaceDocx(f, cfg, rep, warn){
       if (!hasPic) allRuns(p).forEach(function(r){ if (!ancestorIs(r, ['txbxContent'])) setSize(runPr(r), half); });
       stats.body++; changed++;
     } else if (kind === 'cell'){
-      /* table text: fonts only */
+      ppr = ensurePPr(p);
+      wRemove(ppr, 'spacing');
+      var spt = wEnsure(ppr, 'spacing', PPR_ORDER); wSetAttr(spt, 'before', 40); wSetAttr(spt, 'after', 40); wSetAttr(spt, 'line', 240); wSetAttr(spt, 'lineRule', 'auto');
+      var indc = wKid(ppr, 'ind'); if (indc){ indc.removeAttributeNS(WNS, 'firstLine'); indc.removeAttributeNS(WNS, 'firstLineChars'); }
+      allRuns(p).forEach(function(r){ if (!hasEl(r, 'drawing') && !hasEl(r, 'pict')) setSize(runPr(r), 22); });
     }
   });
-  stats.tbl = dom.getElementsByTagNameNS(WNS, 'tbl').length;
+  var tbls = dom.getElementsByTagNameNS(WNS, 'tbl');
+  stats.tbl = tbls.length;
+  Array.prototype.slice.call(tbls).forEach(function(tb){
+    if (ancestorIs(tb, ['txbxContent', 'tbl'])) return;
+    var tp = wKid(tb, 'tblPr'); if (!tp) return;
+    var TBL_ORDER = ['tblStyle','tblpPr','tblOverlap','bidiVisual','tblStyleRowBandSize','tblStyleColBandSize','tblW','jc','tblCellSpacing','tblInd','tblBorders','shd','tblLayout','tblCellMar','tblLook','tblCaption','tblDescription'];
+    wSetAttr(wEnsure(tp, 'jc', TBL_ORDER), 'val', 'center');
+    wRemove(tp, 'tblInd');
+  });
 
   /* ---- punctuation ---- */
   if (cfg.fixPunct){
@@ -1338,6 +1360,16 @@ async function inplaceDocx(f, cfg, rep, warn){
   for (var o = 0; o < others.length; o++){
     var xd = parse(await zip.file(others[o]).async('string'));
     Array.prototype.slice.call(xd.getElementsByTagNameNS(WNS, 'rFonts')).forEach(function(rf){ setFonts(rf.parentNode, cfg); });
+    if (/footer/.test(others[o])){
+      Array.prototype.slice.call(xd.getElementsByTagNameNS(WNS, 'r')).forEach(function(r){
+        var rp = wKid(r, 'rPr');
+        if (!rp){ rp = xd.createElementNS(WNS, 'w:rPr'); r.insertBefore(rp, r.firstChild); }
+        var rf2 = wKid(rp, 'rFonts'); if (!rf2){ rf2 = wEnsure(rp, 'rFonts', RPR_ORDER); }
+        while (rf2.attributes.length) rf2.removeAttributeNode(rf2.attributes[0]);
+        ['ascii','hAnsi','cs','eastAsia'].forEach(function(a){ wSetAttr(rf2, a, 'Times New Roman'); });
+        setSize(rp, Math.round(cfg.pnSize * 2));
+      });
+    }
     zip.file(others[o], ser(xd));
   }
 
