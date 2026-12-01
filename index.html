@@ -809,7 +809,7 @@ function buildDoc(all, cfg, rep){
     var items = [];
     if (cfg.coverBlocks){
       cfg.coverBlocks.forEach(function(b){
-        var t = plain(b.runs).replace(/\s+/g, ' ').trim().replace(/(Student|Advisor)\s*:\s*/i, '$1: ');
+        var t = plain(b.runs).replace(/\s+/g, ' ').trim().replace(/(Student|Advisor)\s*:\s*/i, '$1: ').replace(/^(研究生[：:])\s*(.+?)\s*撰$/, '$1$2 撰').replace(/^(指導教授[：:])\s*(.+?)\s*博士$/, '$1$2 博士');
         if (t) items.push({ t: t, g: coverGroup(t, items.length) });
       });
     } else {
