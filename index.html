@@ -206,6 +206,13 @@ details summary{cursor:pointer;font-weight:700;padding:4px 0}
     </div>
   </div>
 </dialog>
+<dialog id="viewer" class="guide" style="width:min(720px,calc(100% - 24px))">
+  <div class="guide-in">
+    <div class="head"><h2 id="vwTitle">內容</h2><button type="button" id="vwClose">關閉</button></div>
+    <p class="hint" id="vwNote" style="margin:0"></p>
+    <div id="vwBody" style="border:1px solid var(--line);border-radius:8px;padding:12px;max-height:60vh;overflow:auto;font-size:15px"></div>
+  </div>
+</dialog>
 <dialog id="editor" class="guide">
   <div class="guide-in">
     <div class="head"><h2 id="edTitle">輸入文字</h2><button type="button" id="edCancel">取消</button></div>
@@ -545,6 +552,11 @@ function renderSlots(){
     var up = el('button', { type: 'button' }, slot.nodes.length ? '替換' : '上傳');
     up.addEventListener('click', function(){ pendingSlot = slot; $('#slotInput').value = ''; $('#slotInput').click(); });
     top.appendChild(up);
+    if (slot.nodes.length){
+      var vw = el('button', { type: 'button' }, '查看');
+      vw.addEventListener('click', function(){ viewSlot(slot); });
+      top.appendChild(vw);
+    }
     var ty = el('button', { type: 'button' }, '輸入文字');
     ty.addEventListener('click', function(){ openEditor(slot); });
     top.appendChild(ty);
@@ -609,6 +621,61 @@ async function onSlotFile(file){
     renderSlots(); updateRun(); setStatus('已載入「' + slot.label + '」。');
   } catch (e){ setStatus('讀取失敗：' + (e && e.message || e), true); }
 }
+
+/* ===================== view content ===================== */
+var viewUrls = [];
+async function imgFor(slot, node){
+  var out = [], blips = node.getElementsByTagNameNS('http://schemas.openxmlformats.org/drawingml/2006/main', 'blip'), seen = {};
+  for (var i = 0; i < blips.length; i++){
+    var rid = blips[i].getAttributeNS(NSR, 'embed'); if (!rid || seen[rid]) continue; seen[rid] = 1;
+    var rel = slot.src.rels[rid]; if (!rel) continue;
+    var full = 'word/' + rel.target.replace(/^\//, '').replace(/^word\//, '').replace(/^\.\.\//, ''), ext = full.split('.').pop().toLowerCase();
+    var f = slot.src.zip.file(full);
+    if (f && /^(png|jpe?g|gif|bmp)$/.test(ext)){
+      var blob = new Blob([await f.async('uint8array')], { type: 'image/' + (ext === 'jpg' ? 'jpeg' : ext) });
+      var url = URL.createObjectURL(blob); viewUrls.push(url);
+      var im = el('img'); im.src = url; im.style.maxWidth = '100%'; im.style.display = 'block'; im.style.margin = '6px auto';
+      out.push(im);
+    } else {
+      out.push(el('div', { style: 'text-align:center;color:var(--muted);border:1px dashed var(--line);border-radius:6px;padding:8px;margin:6px 0' }, '（圖片：' + ext.toUpperCase() + ' 格式，網頁無法預覽，合成檔裡會保留）'));
+    }
+  }
+  return out;
+}
+async function viewSlot(slot){
+  viewUrls.forEach(function(u){ URL.revokeObjectURL(u); }); viewUrls = [];
+  var body = $('#vwBody'); body.textContent = '';
+  $('#vwTitle').textContent = slot.label.replace(/（空）$/, '');
+  $('#vwNote').textContent = '這是上傳的原始內容（尚未套用格式）。標題會依文字判斷並加粗。';
+  var g = $('#viewer'); if (typeof g.showModal === 'function') g.showModal(); else g.setAttribute('open', '');
+  for (var i = 0; i < slot.nodes.length; i++){
+    var n = slot.nodes[i];
+    if (n.localName === 'p'){
+      var t = pText(n).trim();
+      if (t){
+        var lv = (slot.role === 'cover' || slot.role === 'approval') ? 0 : guessLevel(t);
+        var d = el('div', { style: 'margin:0 0 6px;overflow-wrap:anywhere;' + (lv ? 'font-weight:700;margin-top:10px;font-size:' + (lv === 1 ? 19 : lv === 2 ? 17 : 15) + 'px' : '') }, t);
+        body.appendChild(d);
+      }
+      (await imgFor(slot, n)).forEach(function(x){ body.appendChild(x); });
+    } else if (n.localName === 'tbl'){
+      var tb = el('table', { style: 'border-collapse:collapse;width:100%;margin:8px 0;font-size:13px' });
+      Array.prototype.slice.call(n.getElementsByTagNameNS(WNS, 'tr')).forEach(function(tr){
+        if (tr.parentNode !== n) return;
+        var row = el('tr');
+        wKids(tr, 'tc').forEach(function(tc){
+          var txt = Array.prototype.map.call(tc.getElementsByTagNameNS(WNS, 'p'), function(p){ return pText(p).trim(); }).filter(Boolean).join('\n');
+          var td = el('td', { style: 'border:1px solid var(--line);padding:4px 6px;vertical-align:top;white-space:pre-wrap' }, txt);
+          row.appendChild(td);
+        });
+        tb.appendChild(row);
+      });
+      body.appendChild(tb);
+    }
+  }
+  if (!body.firstChild) body.textContent = '（沒有可顯示的內容）';
+}
+$('#vwClose').addEventListener('click', function(){ var g = $('#viewer'); if (typeof g.close === 'function') g.close(); else g.removeAttribute('open'); });
 
 /* ===================== typed text ===================== */
 var editSlot = null;
