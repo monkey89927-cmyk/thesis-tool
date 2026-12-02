@@ -199,10 +199,19 @@ details summary{cursor:pointer;font-weight:700;padding:4px 0}
       <ol>
         <li><strong>整份上傳</strong>：選整份論文 .docx，工具依標題切成各段。</li>
         <li><strong>檢查各段</strong>：每段會顯示內容摘要，可單獨上傳、替換或清除；章可新增、刪除、調整順序。</li>
+        <li><strong>直接輸入</strong>：每一段都有「輸入文字」，可直接打字或貼上，每一行變成一個段落，標題單獨一行即可。不上傳檔案也能從頭寫。</li>
         <li><strong>填封面資料</strong>：從原稿封面帶入，請核對。</li>
         <li>按「整理並合成」，下載合成的論文，或單獨下載某一段。</li>
       </ol>
     </div>
+  </div>
+</dialog>
+<dialog id="editor" class="guide">
+  <div class="guide-in">
+    <div class="head"><h2 id="edTitle">輸入文字</h2><button type="button" id="edCancel">取消</button></div>
+    <p class="hint" id="edHint" style="margin:0">每一行會變成一個段落（空白行會略過）。標題請單獨一行，例如「第一章 緒論」「第一節 研究背景」「一、研究動機」；圖表標題如「表 2-1 xxx」也請單獨一行。</p>
+    <textarea id="edText" rows="14" spellcheck="false"></textarea>
+    <div class="actions"><button type="button" class="primary" id="edSave">儲存這一段</button><span id="edMsg" class="hint" style="margin:0"></span></div>
   </div>
 </dialog>
 <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
@@ -536,6 +545,9 @@ function renderSlots(){
     var up = el('button', { type: 'button' }, slot.nodes.length ? '替換' : '上傳');
     up.addEventListener('click', function(){ pendingSlot = slot; $('#slotInput').value = ''; $('#slotInput').click(); });
     top.appendChild(up);
+    var ty = el('button', { type: 'button' }, '輸入文字');
+    ty.addEventListener('click', function(){ openEditor(slot); });
+    top.appendChild(ty);
     if (slot.nodes.length){
       var cl = el('button', { type: 'button' }, '清除');
       cl.addEventListener('click', function(){ slot.nodes = []; slot.src = null; renderSlots(); updateRun(); });
@@ -596,6 +608,43 @@ async function onSlotFile(file){
     if (slot.role === 'cover') fillCoverForm(parseCoverFields(nodes));
     renderSlots(); updateRun(); setStatus('已載入「' + slot.label + '」。');
   } catch (e){ setStatus('讀取失敗：' + (e && e.message || e), true); }
+}
+
+/* ===================== typed text ===================== */
+var editSlot = null;
+function slotPlainText(slot){
+  var lines = [];
+  slot.nodes.forEach(function(n){ if (n.localName === 'p'){ var t = pText(n).trim(); if (t) lines.push(t); } });
+  return lines.join('\n');
+}
+function openEditor(slot){
+  editSlot = slot;
+  $('#edTitle').textContent = '輸入文字：' + (slot.label.replace(/（空）$/, '') || '');
+  $('#edText').value = slotPlainText(slot);
+  var warn = slot.nodes.length && slot.src && slot.src.name !== '手動輸入' ? '注意：這一段目前來自 Word 檔，改用文字儲存後，圖片、表格、文字方塊會消失。' : '';
+  $('#edMsg').textContent = warn;
+  var g = $('#editor'); if (typeof g.showModal === 'function') g.showModal(); else g.setAttribute('open', '');
+  $('#edText').focus();
+}
+function closeEditor(){ var g = $('#editor'); if (typeof g.close === 'function') g.close(); else g.removeAttribute('open'); editSlot = null; }
+function typedSource(lines){
+  var xml = '<w:document xmlns:w="' + WNS + '"><w:body>' + lines.map(function(t){ return '<w:p><w:r><w:t xml:space="preserve">' + esc(t) + '</w:t></w:r></w:p>'; }).join('') + '</w:body></w:document>';
+  var doc = parseXml(xml);
+  return { name: '手動輸入', zip: new JSZip(), idx: state.sources.length, doc: doc, rels: {}, styles: null, numbering: null, ctypes: null, styleName: {} };
+}
+function saveEditor(){
+  var slot = editSlot; if (!slot) return;
+  var lines = $('#edText').value.split(/\r?\n/).map(function(x){ return x.trim(); }).filter(Boolean);
+  if (!lines.length){ slot.nodes = []; slot.src = null; }
+  else {
+    var src = typedSource(lines); state.sources.push(src);
+    var body = src.doc.getElementsByTagNameNS(WNS, 'body')[0], nodes = [];
+    for (var c = body.firstChild; c; c = c.nextSibling) if (c.nodeType === 1) nodes.push(c);
+    slot.src = src; slot.nodes = nodes;
+    if (slot.role === 'chapter' || slot.role === 'appendix') slot.label = firstText(nodes) || slot.label;
+    if (slot.role === 'cover') fillCoverForm(parseCoverFields(nodes));
+  }
+  closeEditor(); renderSlots(); updateRun(); setStatus('已儲存「' + slot.label + '」。');
 }
 
 /* ===================== config ===================== */
@@ -1202,6 +1251,8 @@ drop.addEventListener('drop', function(e){ var f = e.dataTransfer.files[0]; if (
 $('#run').addEventListener('click', run);
 function openGuide(){ var g = $('#guide'); if (typeof g.showModal === 'function') g.showModal(); else g.setAttribute('open', ''); }
 function closeGuide(){ var g = $('#guide'); if (typeof g.close === 'function') g.close(); else g.removeAttribute('open'); try { localStorage.setItem('thesis2-guide-seen', '1'); } catch (e) {} }
+$('#edSave').addEventListener('click', saveEditor);
+$('#edCancel').addEventListener('click', closeEditor);
 $('#openGuide').addEventListener('click', openGuide);
 $('#closeGuide').addEventListener('click', closeGuide);
 $('#dl').addEventListener('click', async function(){
